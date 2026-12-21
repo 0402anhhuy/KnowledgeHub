@@ -1,0 +1,40 @@
+/* ==========================================================================
+   Chatbox — layout dùng chung cho hai màn hình Chat và Sources.
+   Phần còn lại của giao diện nằm trong conversations/Conversation.css và
+   documents/Documents.css.
+   ========================================================================== */
+
+/* Full-width canvas: header và cụm action luôn canh giữa theo chiều dọc để
+   hai tab trông giống nhau khi chuyển qua lại. */
+.courses-header-banner,
+.quizzes-header-banner,
+.analytics-header-banner,
+.edu-settings-header,
+.edu-tools-header,
+.documents-header-banner,
+.conversations-header-banner {
+    align-items: center;
+}
+
+/* Icon + label canh giữa trong mọi nút action của header. */
+.btn-add-course,
+.btn-create-quiz,
+.btn-upload-document,
+.btn-save-settings,
+.btn-upload-file,
+.btn-action-tool,
+.btn-join-cancel,
+.btn-join-save,
+.btn-start-drill,
+.btn-fix-all,
+.btn-check-answer,
+.btn-header-secondary,
+.btn-continue-edu {
+    justify-content: center;
+}
+
+@media (min-width: 1440px) {
+    .documents-split-container {
+        grid-template-columns: 420px minmax(0, 1fr);
+    }
+}

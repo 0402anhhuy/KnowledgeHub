@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Base
+   ========================================================================== */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    font-family: var(--font-sans);
+    background: var(--bg-page);
+    color: var(--text-primary);
+    min-height: 100vh;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+#root {
+    width: 100%;
+    height: 100vh;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+input,
+button,
+textarea,
+select {
+    font-family: inherit;
+    outline: none;
+}
+
+::selection {
+    background: rgba(var(--accent-rgb), 0.22);
+    color: var(--text-primary);
+}
+
+/* Dấu * bắt buộc trong label */
+.req-star {
+    color: var(--danger);
+}
+
+/* Modern thin scrollbars */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 5px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background: var(--text-faint);
+    background-clip: content-box;
+}
+
+/* Button: viền focus bám đúng góc bo của chính nút thay vì kế thừa radius
+   từ cha. Dùng ":where()" để độ đặc hiệu = (0,0,0) — rule riêng của từng
+   component (vd. .ctm-input) luôn thắng, và mọi rule đặt `border-radius`
+   riêng cho input/button không bị rule global này ghi đè. */
+:where(:focus-visible) {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Field có viền riêng: không vẽ vòng focus xanh nhạt khi bấm vào field */
+:where(input, textarea, select):focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+:where(button, input, textarea, select):focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
+}
+
+/* Smooth theme cross-fade (added temporarily on toggle) */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+    transition:
+        background-color 0.28s ease,
+        border-color 0.28s ease,
+        color 0.28s ease,
+        fill 0.28s ease,
+        stroke 0.28s ease,
+        box-shadow 0.28s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

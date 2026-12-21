@@ -1,0 +1,2949 @@
+.documents-tab-bounds {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* 1. Header Banner */
+.documents-header-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+}
+
+.documents-header-banner h2 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 4px;
+}
+
+.documents-header-banner span {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.documents-header-button span {
+    font-size: 0.8rem;
+    color: var(--text-on-accent);
+}
+
+.btn-upload-document {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    background-color: var(--success);
+    color: var(--text-on-accent);
+    border: none;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.btn-upload-document:hover {
+    background-color: var(--success-strong);
+}
+
+.btn-upload-document:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
+.documents-tab-bounds {
+    position: relative;
+}
+
+.documents-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    max-width: none;
+    height: 100dvh;
+    padding: 20px;
+    background-color: var(--surface-sunken);
+}
+
+.document-drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--success-strong);
+    background-color: rgba(236, 253, 245, 0.94);
+    border: 2px dashed var(--success-bright);
+    border-radius: 10px;
+    pointer-events: none;
+}
+
+.document-drop-overlay strong {
+    font-size: 0.95rem;
+}
+
+.document-drop-overlay span {
+    font-size: 0.75rem;
+    color: var(--success);
+}
+
+.document-action-notice {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transform: translateX(-50%);
+    padding: 7px 12px;
+    color: var(--success-deep);
+    background-color: var(--success-soft);
+    border: 1px solid var(--success-border);
+    border-radius: 10px;
+    box-shadow: 0 5px 16px rgba(var(--shadow-rgb), 0.1);
+    font-size: 0.74rem;
+    font-weight: 600;
+}
+
+/* 2. Split Screen Container */
+.documents-split-container {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 10px;
+    overflow: hidden;
+}
+
+/* Cột trái: Document List */
+.documents-sidebar-list {
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: visible;
+}
+
+.docs-search-bar {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--surface-sunken-2);
+    border-radius: 9px 9px 0 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.docs-search-bar .search-glyph {
+    color: var(--text-faint);
+}
+
+.docs-search-bar input {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 0.78rem;
+    color: var(--text-primary);
+    width: 100%;
+}
+
+.docs-type-filters {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--surface-sunken-2);
+    overflow-x: auto;
+}
+
+.docs-list-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--surface-sunken-2);
+    background-color: var(--surface-inset);
+}
+
+.select-all-docs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    cursor: pointer;
+}
+
+.select-all-docs input,
+.doc-select-checkbox,
+.favorite-filter-label input {
+    accent-color: var(--success);
+}
+
+.icon-control,
+.bulk-clear {
+    display: grid;
+    place-items: center;
+    padding: 5px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.icon-control:hover,
+.icon-control.active {
+    color: var(--success);
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+}
+
+.docs-sort-selector .custom-select-trigger {
+    padding: 4px 10px;
+    font-size: 0.68rem;
+    border-color: var(--border);
+    color: var(--text-tertiary);
+}
+
+.docs-course-filter-selector {
+    width: 100%;
+}
+
+.docs-course-filter-selector .custom-select-trigger {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 0.72rem;
+}
+
+.docs-advanced-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--surface-sunken-2);
+    background-color: var(--surface-card);
+}
+
+.filter-help-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-muted);
+    font-size: 0.66rem;
+}
+
+.bulk-actions-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    color: var(--text-tertiary);
+    background-color: transparent;
+    border-bottom: 1px solid var(--border-faint);
+    font-size: 0.68rem;
+}
+
+.bulk-actions-bar span {
+    flex: 1;
+    font-weight: 600;
+}
+
+.bulk-actions-bar button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    color: var(--success-strong);
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.66rem;
+}
+
+.bulk-actions-bar button:hover {
+    background-color: var(--success-soft-2);
+}
+
+.bulk-actions-bar button.bulk-delete {
+    color: var(--danger-strong);
+}
+
+.bulk-actions-bar button.bulk-delete:hover {
+    background-color: var(--danger-soft-2);
+}
+
+.bulk-actions-bar .bulk-clear {
+    color: var(--text-faint);
+}
+
+.bulk-actions-bar .bulk-clear:hover {
+    background-color: var(--surface-sunken-2);
+}
+
+.type-pill {
+    padding: 3px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background-color: var(--surface-card);
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.type-pill:hover {
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+}
+
+.type-pill.active {
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+    color: var(--success);
+    font-weight: 600;
+}
+
+.docs-scroll-track {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.doc-item-entry {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+
+.doc-select-checkbox {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    cursor: pointer;
+}
+
+.doc-item-entry:hover {
+    background-color: var(--surface-sunken);
+}
+
+.doc-item-entry.selected {
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+}
+
+/* Icon dạng logo app đã có sẵn khối riêng nên khung ngoài không cần nền/viền */
+.doc-icon-wrapper {
+    width: 30px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+/* Nhãn định dạng cạnh kích thước file trong danh sách tài liệu */
+.doc-format-tag {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    background-color: var(--surface-sunken-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 4px;
+    white-space: nowrap;
+}
+
+.doc-meta-column {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.doc-title-text {
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.doc-sub-details {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    row-gap: 2px;
+    flex-wrap: wrap;
+    font-size: 0.68rem;
+    color: var(--text-muted);
+}
+
+.doc-sub-details > span {
+    flex-shrink: 0;
+}
+
+.doc-course-tag {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--success);
+    background-color: var(--success-soft);
+    padding: 1px 4px;
+    border-radius: 2px;
+    font-family: var(--font-mono);
+}
+
+.doc-ready-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--success);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+/* The separator travels with the status label so it never dangles at the end
+   of a wrapped metadata line. */
+.doc-ready-status::before {
+    content: "•";
+    margin-right: 2px;
+    color: var(--text-faint);
+}
+
+.doc-ready-status {
+    text-transform: capitalize;
+}
+
+.doc-ready-status.status-processing {
+    color: var(--warning-deep);
+}
+
+.doc-ready-status.status-failed {
+    color: var(--danger-strong);
+}
+
+.btn-favorite-doc {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    padding: 4px;
+    color: var(--border-strong);
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    opacity: 0;
+    transition: all 0.12s ease;
+}
+
+.doc-item-entry:hover .btn-favorite-doc,
+.btn-favorite-doc.active {
+    opacity: 1;
+}
+
+.btn-favorite-doc:hover,
+.btn-favorite-doc.active {
+    color: var(--warning-strong);
+    background-color: var(--warning-soft);
+}
+
+.docs-sidebar-footer {
+    padding: 12px;
+    border-top: 1px solid var(--surface-sunken-2);
+    border-radius: 0 0 9px 9px;
+    background-color: var(--surface-inset);
+}
+
+.storage-meter-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+/* Cột phải: Document Preview Canvas */
+.documents-preview-canvas {
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.preview-top-toolbar {
+    min-height: 46px;
+    height: auto;
+    padding: 7px 16px;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--border);
+    background-color: var(--surface-sunken);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.preview-file-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.preview-file-identity > div {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.preview-file-identity strong {
+    display: block;
+    max-width: 100%;
+    font-size: 0.84rem;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.preview-file-identity small {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.preview-controls-cluster {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 2px 6px;
+}
+
+.zoom-percentage {
+    font-size: 0.7rem;
+    color: var(--text-tertiary);
+    min-width: 38px;
+    text-align: center;
+}
+
+.btn-toolbar-glyph {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 2px;
+    display: grid;
+    place-items: center;
+}
+
+.btn-toolbar-glyph:hover {
+    background-color: var(--surface-sunken-2);
+    color: var(--text-primary);
+}
+
+.toolbar-divider {
+    width: 1px;
+    height: 18px;
+    background-color: var(--border);
+}
+
+.btn-ai-query-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: var(--success-soft);
+    border: 1px solid var(--success-border);
+    color: var(--success);
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.btn-ai-query-file span {
+    white-space: nowrap;
+}
+
+.btn-ai-query-file:hover {
+    background-color: var(--success-soft-2);
+}
+
+.document-insights-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 7px 14px;
+    border-bottom: 1px solid var(--border);
+    background-color: var(--surface-card);
+}
+
+.document-index-summary,
+.document-ai-actions,
+.document-ai-actions button {
+    display: inline-flex;
+    align-items: center;
+}
+
+.document-index-summary {
+    flex-shrink: 0;
+    gap: 6px;
+    color: var(--success-strong);
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.document-index-summary small {
+    color: var(--text-faint);
+    font-size: 0.65rem;
+    font-weight: 400;
+}
+
+.indexed-dot {
+    width: 7px;
+    height: 7px;
+    background-color: var(--success-bright);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--success-soft-2);
+}
+
+.document-ai-actions {
+    position: relative;
+    flex-shrink: 0;
+    display: inline-flex;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.markdown-view-toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    background-color: var(--surface-sunken-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.markdown-view-toggle button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    color: var(--text-muted);
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.66rem;
+}
+
+.markdown-view-toggle button:hover {
+    color: var(--text-secondary);
+}
+
+.markdown-view-toggle button.active {
+    color: var(--text-primary);
+    background-color: var(--surface-card);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
+}
+
+.document-ai-actions button {
+    gap: 4px;
+    padding: 5px 10px;
+    color: var(--text-tertiary);
+    background-color: var(--surface-sunken);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.66rem;
+}
+
+.document-ai-actions button:hover {
+    color: var(--success-strong);
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+}
+
+.document-tools-menu-wrap {
+    position: relative;
+}
+
+.document-more-trigger {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 28px;
+    padding: 0;
+    color: var(--text-tertiary);
+    background-color: var(--surface-sunken);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.document-more-trigger:hover,
+.document-more-trigger.active {
+    color: var(--success-strong);
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+}
+
+.document-tools-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    min-width: 170px;
+    padding: 5px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(var(--shadow-rgb), 0.14);
+}
+
+.document-tools-menu button {
+    justify-content: flex-start;
+    width: 100%;
+    padding: 7px 8px;
+    color: var(--text-tertiary);
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    text-align: left;
+}
+
+.document-tools-menu button:hover {
+    color: var(--success-strong);
+    background-color: var(--success-soft);
+}
+
+/* Paper Viewport */
+.preview-scroll-viewport {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    background-color: var(--surface-sunken-2);
+    padding: 0;
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-start;
+}
+
+.preview-scroll-viewport.pdf-mode {
+    padding: 0 !important;
+    background-color: var(--surface-card) !important;
+    overflow: hidden !important;
+}
+
+.preview-paper-sheet {
+    background-color: var(--surface-card);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    overflow-wrap: anywhere;
+    box-shadow: none;
+    border-radius: 0;
+    box-sizing: border-box;
+    transition: transform 0.15s ease;
+}
+
+/* PDF Iframe */
+.pdf-iframe-container {
+    width: 100% !important;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+    background-color: var(--surface-card) !important;
+    border: none !important;
+    display: block;
+}
+
+.pdf-iframe-view {
+    width: 100%;
+    height: 100%;
+    border: none !important;
+    outline: none !important;
+    display: block;
+    background-color: var(--surface-card) !important;
+}
+
+/* Word DOCX */
+.docx-outer-wrapper {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: transform 0.15s ease;
+}
+
+.docx-render-container {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    background: transparent;
+}
+
+.docx-render-container .docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+}
+
+.docx-render-container .docx {
+    background-color: #ffffff !important;
+    color: #1f2328;
+    width: 100% !important;
+    max-width: 816px !important;
+    box-shadow: var(--viewer-page-shadow);
+    margin: 0 !important;
+    border-radius: 2px;
+    box-sizing: border-box;
+}
+
+.docx-render-container table {
+    border-collapse: collapse;
+    width: 100% !important;
+    margin: 12px 0;
+}
+
+.docx-render-container table td,
+.docx-render-container table th {
+    border: 1px solid var(--border-strong);
+    padding: 6px 10px;
+}
+
+/* Excel */
+/* --- Khung chung cho Office Preview (Excel & PPTX) --- */
+.office-preview-shell {
+    width: 100%;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--surface-sunken);
+    box-sizing: border-box;
+}
+
+.office-preview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    background-color: var(--surface-card);
+    border-bottom: 1px solid var(--border);
+}
+
+.office-preview-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.office-preview-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--success);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.office-preview-heading strong {
+    font-size: 0.9rem;
+    color: var(--text-primary);
+}
+
+.office-preview-note {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.office-preview-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 60px 20px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.office-preview-empty strong {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.office-preview-empty span {
+    font-size: 0.76rem;
+}
+
+/* --- Khung hiển thị Bảng tính Spreadsheet (Excel / CSV) --- */
+.spreadsheet-preview {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.spreadsheet-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 16px;
+    background-color: var(--surface-sunken-2);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+}
+
+.spreadsheet-tabs button {
+    padding: 5px 12px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.12s ease;
+}
+
+.spreadsheet-tabs button:hover {
+    color: var(--text-primary);
+    background-color: var(--surface-sunken);
+}
+
+.spreadsheet-tabs button.active {
+    color: var(--success);
+    font-weight: 600;
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+}
+
+.spreadsheet-table-viewport {
+    flex: 1;
+    overflow: auto;
+    background-color: var(--surface-card);
+    padding: 10px;
+}
+
+.spreadsheet-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.76rem;
+    font-family: inherit;
+    color: var(--text-secondary);
+}
+
+.spreadsheet-table th,
+.spreadsheet-table td {
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    text-align: left;
+    white-space: nowrap;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.spreadsheet-table th {
+    background-color: var(--surface-sunken);
+    font-weight: 600;
+    color: var(--text-tertiary);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.spreadsheet-table .row-number-cell {
+    width: 32px;
+    text-align: center;
+    background-color: var(--surface-sunken);
+    color: var(--text-faint);
+    font-size: 0.68rem;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
+/* --- Khung trình chiếu Slide PowerPoint (PPTX) --- */
+.pptx-preview {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 24px;
+}
+
+.pptx-slide-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pptx-slide-controls button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface-card);
+    border-radius: 10px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+
+.pptx-slide-controls button:hover:not(:disabled) {
+    background-color: var(--surface-sunken-2);
+    border-color: var(--text-faint);
+}
+
+.pptx-slide-controls button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.pptx-slide-stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px 20px;
+}
+
+.pptx-slide-card {
+    width: 100%;
+    max-width: 680px;
+    min-height: 380px;
+    background: linear-gradient(135deg, var(--surface-card) 0%, var(--surface-sunken) 100%);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(var(--shadow-rgb), 0.06);
+    padding: 36px 42px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.pptx-slide-card h3 {
+    margin: 0 0 6px;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    border-bottom: 2px solid var(--success);
+    padding-bottom: 8px;
+}
+
+.pptx-slide-card p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+
+.pptx-slide-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 0;
+    flex-wrap: wrap;
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+.pptx-slide-dots button {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--border-strong);
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.pptx-slide-dots button.active {
+    width: 22px;
+    border-radius: 10px;
+    background-color: var(--success);
+}
+
+/* Markdown Style */
+.markdown-viewer-mock pre {
+    background-color: var(--surface-sunken);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    font-family: "JetBrains Mono", Consolas, var(--font-mono);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+}
+
+.markdown-code-mode {
+    min-height: 100%;
+    background-color: var(--surface-card);
+}
+
+.markdown-source-editor {
+    min-height: 100%;
+    margin: 0;
+    padding: 28px 32px;
+    color: var(--text-primary);
+    background-color: var(--surface-card);
+    border: none;
+    border-radius: 0;
+    font-family: "JetBrains Mono", Consolas, var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.75;
+    tab-size: 2;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Code view markdown: gutter số dòng + highlight cú pháp (giống dev hub) */
+.academy-md-code {
+    display: flex;
+    align-items: stretch;
+    min-height: 100%;
+    background-color: var(--surface-card);
+}
+
+.academy-md-gutter {
+    flex-shrink: 0;
+    min-width: 52px;
+    padding: 28px 0;
+    text-align: right;
+    font-family: "JetBrains Mono", Consolas, var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.75;
+    color: var(--text-faint);
+    background-color: var(--surface-inset);
+    border-right: 1px solid var(--border-faint);
+    user-select: none;
+}
+
+.academy-md-gutter span {
+    display: block;
+    padding-right: 12px;
+}
+
+.academy-md-code .markdown-source-editor {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 28px 32px;
+    border: none;
+    border-radius: 0;
+    background-color: var(--surface-card);
+    font-family: "JetBrains Mono", Consolas, var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.75;
+    tab-size: 2;
+    color: var(--text-primary);
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+    overflow-x: auto;
+}
+
+/* File .txt: giữ xuống dòng tự nhiên thay vì cuộn ngang */
+.academy-md-code.is-plain .markdown-source-editor {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    overflow-x: hidden;
+}
+
+/* Token màu syntax — cùng palette --syn-* với editor dev hub */
+.academy-md-code .syn-comment {
+    color: var(--syn-comment);
+    font-style: italic;
+}
+
+.academy-md-code .syn-keyword {
+    color: var(--syn-keyword);
+}
+
+.academy-md-code .syn-string {
+    color: var(--syn-string);
+}
+
+.academy-md-code .syn-number {
+    color: var(--syn-number);
+}
+
+.academy-md-code .syn-func {
+    color: var(--syn-func);
+}
+
+.academy-md-code .syn-tag {
+    color: var(--syn-tag);
+}
+
+.academy-md-code .syn-attr {
+    color: var(--syn-attr);
+}
+
+.academy-md-code .syn-md-heading {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.academy-md-code .syn-md-heading-mark {
+    color: var(--text-faint);
+}
+
+.academy-md-code .syn-md-strong,
+.academy-md-code .syn-md-em {
+    color: var(--syn-func);
+}
+
+.academy-md-code .syn-md-strong {
+    font-weight: 700;
+}
+
+.academy-md-code .syn-md-em {
+    font-style: italic;
+}
+
+.academy-md-code .syn-md-strike {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.academy-md-code .syn-md-link,
+.academy-md-code .syn-md-image {
+    color: var(--syn-number);
+}
+
+.academy-md-code .syn-md-list-mark,
+.academy-md-code .syn-md-quote-mark,
+.academy-md-code .syn-md-hr {
+    color: var(--syn-keyword);
+}
+
+.academy-md-code .syn-fence {
+    color: var(--syn-comment);
+}
+
+.academy-md-code .syn-code-block {
+    color: var(--syn-tag);
+}
+
+.markdown-preview-mode {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-height: 100%;
+    background-color: var(--surface-card);
+}
+
+.markdown-rendered-paper {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    padding: 34px 42px;
+    color: var(--text-secondary);
+    background-color: var(--surface-card);
+    font-size: 0.84rem;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    box-sizing: border-box;
+}
+
+.markdown-rendered-paper h1,
+.markdown-rendered-paper h2,
+.markdown-rendered-paper h3,
+.markdown-rendered-paper h4,
+.markdown-rendered-paper h5,
+.markdown-rendered-paper h6 {
+    margin: 0 0 12px;
+    color: var(--text-primary);
+    line-height: 1.3;
+}
+
+.markdown-rendered-paper h1 {
+    font-size: 1.55rem;
+}
+
+.markdown-rendered-paper h2 {
+    font-size: 1.28rem;
+}
+
+.markdown-rendered-paper h3 {
+    font-size: 1.08rem;
+}
+
+.markdown-rendered-paper p {
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+}
+
+.markdown-rendered-paper li {
+    margin: 0 0 5px 20px;
+}
+
+.markdown-rendered-paper a {
+    color: var(--accent);
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* Khung code block chỉ giữ border-radius ở .md-codeblock (khung ngoài);
+   phần code bên trong không có nền/viền/bo góc riêng để tránh 2 lớp khung. */
+.markdown-rendered-paper.md-preview pre {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+}
+
+.md-preview-inline-code {
+    padding: 2px 4px;
+    color: var(--danger-strong);
+    background-color: var(--danger-soft-2);
+    border-radius: 2px;
+    font-family: "JetBrains Mono", Consolas, var(--font-mono);
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.md-preview-spacer {
+    height: 10px;
+}
+
+.content-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    min-width: 120px;
+    padding: 6px 9px;
+    color: var(--text-faint);
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.content-search-bar input {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-primary);
+    background: transparent;
+    border: none;
+    outline: none;
+    font-size: 0.72rem;
+}
+
+/* Không vẽ vòng focus xanh của input bên trong thanh search */
+.content-search-bar input:focus,
+.content-search-bar input:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+.content-search-bar button {
+    display: grid;
+    place-items: center;
+    padding: 2px;
+    color: var(--text-faint);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+}
+
+.markdown-viewer-mock mark {
+    padding: 0 2px;
+    color: var(--warning-deep);
+    background-color: var(--warning-border);
+    border-radius: 2px;
+}
+
+/* Binary / Other Types */
+.binary-doc-preview-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 60px 20px;
+    gap: 12px;
+}
+
+.binary-card-glyph {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background-color: var(--surface-sunken-2);
+    display: grid;
+    place-items: center;
+}
+
+.btn-download-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    background-color: var(--success);
+    color: var(--text-on-accent);
+    border-radius: 10px;
+    text-decoration: none;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.no-document-selected {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--text-faint);
+    font-size: 0.84rem;
+}
+
+.spin-animate {
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.docs-loading-placeholder,
+.docs-empty-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 30px 10px;
+    color: var(--text-faint);
+    font-size: 0.8rem;
+}
+
+.btn-trash-doc {
+    background: transparent;
+    border: none;
+    color: var(--text-faint);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 10px;
+    opacity: 0;
+    transition: all 0.12s ease;
+}
+
+.doc-item-entry:hover .btn-trash-doc {
+    opacity: 1;
+}
+
+.btn-trash-doc:hover {
+    color: var(--danger);
+    background-color: var(--danger-soft);
+}
+
+/* --- Menu nổi AI khi bôi đen văn bản (Selection Context Menu) --- */
+.selection-ai-floating-menu {
+    position: fixed;
+    z-index: 1000;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background-color: var(--solid-invert-bg);
+    border: 1px solid var(--text-secondary);
+    padding: 4px 6px;
+    border-radius: 10px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    animation: fadeInMenu 0.15s ease-out;
+}
+
+@keyframes fadeInMenu {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 6px);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+}
+
+.selection-ai-floating-menu button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    background: transparent;
+    border: none;
+    color: var(--surface-sunken);
+    font-size: 0.72rem;
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: 10px;
+    transition: background-color 0.12s ease;
+}
+
+.selection-ai-floating-menu button:hover {
+    background-color: var(--solid-invert-bg-hover);
+    color: var(--accent-bright);
+}
+
+/* Word / Excel / PPTX: chỉ vùng nội dung tài liệu dùng nền trắng, không phụ
+   thuộc theme app; toolbar phía trên vẫn theo theme đang cấu hình.
+   Ghi đè token trong phạm vi viewport để mọi thành phần Office dùng màu sáng. */
+.force-light {
+    color-scheme: light;
+    --bg-page: #f5f7fa;
+    --surface-card: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-sunken: #f8fafc;
+    --surface-sunken-2: #f1f5f9;
+    --surface-inset: #fafbfc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --border-faint: #eef2f7;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-tertiary: #475569;
+    --text-muted: #64748b;
+    --text-faint: #94a3b8;
+    --icon-faint: #cbd5e1;
+    --shadow-rgb: 15, 23, 42;
+}
+
+/* docx-preview không tự set màu chữ cho run không khai báo color ⇒ kế thừa
+   màu chữ của theme app (sáng trên nền tối) và bị "mất chữ" trên trang trắng. */
+.force-light .docx-render-container .docx {
+    background-color: #ffffff !important;
+    color: #1f2328;
+}
+
+/* --- Trạng thái hoàn thành bài học --- */
+.btn-mark-completed {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface-card);
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.learning-status-pill-group {
+    flex-shrink: 0;
+}
+
+.btn-mark-completed:hover {
+    background-color: var(--surface-sunken);
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.btn-mark-completed.completed {
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+    color: var(--success);
+}
+
+.doc-ready-status.completed {
+    color: var(--success);
+    font-weight: 600;
+}
+
+.doc-ready-status.ready {
+    color: var(--text-muted);
+}
+
+/* --- Workspace chính chứa tài liệu & Ngăn ghi chú --- */
+.preview-main-workspace {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+}
+
+.document-notes-drawer {
+    width: 280px;
+    background-color: var(--surface-card);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    animation: slideNoteIn 0.2s ease-out;
+}
+
+@keyframes slideNoteIn {
+    from {
+        transform: translateX(100%);
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+
+.notes-drawer-header {
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--surface-sunken-2);
+}
+
+.notes-title-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: var(--success);
+}
+
+.notes-drawer-header button {
+    border: none;
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+}
+
+.notes-drawer-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 10px;
+}
+
+.notes-drawer-body textarea {
+    flex: 1;
+    width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 0.78rem;
+    font-family: inherit;
+    line-height: 1.5;
+    outline: none;
+    resize: none;
+    box-sizing: border-box;
+}
+
+.notes-drawer-body textarea:focus {
+    border-color: var(--success);
+}
+
+.btn-save-note {
+    padding: 7px;
+    border: none;
+    background-color: var(--success);
+    color: var(--text-on-accent);
+    border-radius: 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-save-note:hover {
+    background-color: var(--success-strong);
+}
+
+/* ======================================================== */
+/* MODAL FULLSCREEN: 1 BÊN TÀI LIỆU - 1 BÊN GHI CHÚ STACK */
+/* ======================================================== */
+
+/* Nút mở ghi chú: không tô nền riêng, icon dùng màu chữ của theme hiện tại
+   (đen ở light, sáng ở dark, nâu ở sepia) để hòa với các nút toolbar khác. */
+.active-note-btn {
+    color: var(--text-primary);
+    background-color: transparent;
+}
+
+.fullscreen-notes-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background-color: rgba(var(--shadow-rgb), 0.7);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    box-sizing: border-box;
+    animation: fadeInModal 0.18s ease-out;
+}
+
+@keyframes fadeInModal {
+    from {
+        opacity: 0;
+        transform: scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.fullscreen-notes-modal-container {
+    width: 100%;
+    height: 100%;
+    max-width: 1720px;
+    background-color: var(--surface-card);
+    border-radius: 10px;
+    box-shadow: var(--shadow-modal);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+}
+
+/* Thanh Topbar của Modal Fullscreen */
+.notes-modal-topbar {
+    height: 48px;
+    background-color: var(--surface-sunken);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.modal-doc-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.modal-doc-identity strong {
+    font-size: 0.88rem;
+    color: var(--text-primary);
+    max-width: 500px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.modal-course-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--success);
+    background-color: var(--success-soft);
+    padding: 2px 7px;
+    border-radius: 10px;
+    border: 1px solid var(--success-border);
+}
+
+.modal-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-modal-action-exit {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-strong);
+    color: var(--text-tertiary);
+    border-radius: 10px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-modal-action-exit:hover {
+    background-color: var(--danger-soft);
+    border-color: var(--danger-border);
+    color: var(--danger-strong);
+}
+
+/* Thân Modal chia đôi 2 bên */
+.notes-modal-split-body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    overflow: hidden;
+}
+
+/* Nửa trái: Xem tài liệu */
+.modal-half-left-viewer {
+    border-right: 1px solid var(--border);
+    background-color: var(--surface-sunken-2);
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-half-left-viewer .preview-scroll-viewport {
+    height: 100%;
+}
+
+/* Nửa phải: Không gian Ghi chú */
+.modal-half-right-notes {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    background-color: var(--surface-card);
+    overflow: hidden;
+    container-type: inline-size;
+}
+
+/* Vùng soạn thảo ghi chú hiện tại */
+.notes-editor-pane {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--surface-sunken-2);
+    background-color: var(--surface-card);
+    overflow: hidden;
+}
+
+.editor-pane-header {
+    /* cao cố định để border-bottom thẳng hàng với .stack-sidebar-header:
+       cột trái mà wrap (hẹp) thì header bị đẩy lên 2 dòng, cột phải thì không. */
+    height: 54px;
+    box-sizing: border-box;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--surface-sunken-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+
+.note-title-inline-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    background: transparent;
+}
+
+.note-title-inline-input::placeholder {
+    color: var(--text-faint);
+    font-weight: 500;
+}
+
+.editor-header-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.btn-new-note-action {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 5px;
+    padding: 6px 12px;
+    background-color: var(--surface-sunken-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text-secondary);
+    border-radius: 10px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-new-note-action:hover {
+    background-color: var(--border);
+    color: var(--text-primary);
+}
+
+.btn-save-note-action {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 5px;
+    padding: 6px 14px;
+    background-color: var(--success);
+    border: none;
+    color: var(--text-on-accent);
+    border-radius: 10px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.btn-save-note-action:hover {
+    background-color: var(--success-strong);
+}
+
+@container (max-width: 620px) {
+    .editor-pane-header {
+        gap: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    /* Header cố định 1 dòng: ẩn ô tiêu đề (đã có trong nội dung ghi chú) thay vì
+       để nó xuống dòng làm header cao lên so với cột Kho ghi chú. */
+    .note-title-inline-input {
+        display: none;
+    }
+
+    .editor-title-wrap {
+        gap: 6px;
+    }
+
+    .editor-type-selector,
+    .custom-select-container,
+    .custom-select-trigger {
+        max-width: 132px;
+    }
+
+    .custom-select-label,
+    .btn-new-note-action span,
+    .btn-save-note-action span {
+        display: none;
+    }
+
+    .custom-select-trigger,
+    .btn-new-note-action,
+    .btn-save-note-action {
+        justify-content: center;
+        width: 34px;
+        min-width: 34px;
+        height: 32px;
+        padding: 5px;
+    }
+
+    .custom-select-trigger {
+        gap: 0;
+    }
+
+    .custom-select-chevron {
+        display: none;
+    }
+
+    .btn-new-note-action,
+    .btn-save-note-action {
+        gap: 0;
+    }
+}
+
+.note-body-textarea {
+    flex: 1;
+    border: none;
+    outline: none;
+    resize: none;
+    padding: 18px;
+    font-size: 0.84rem;
+    font-family: inherit;
+    line-height: 1.65;
+    color: var(--text-secondary);
+    background-color: var(--surface-card);
+    box-sizing: border-box;
+}
+
+.note-body-textarea::placeholder {
+    color: var(--text-faint);
+}
+
+/* Kho ghi chú cũ xếp theo dạng STACK */
+.notes-stack-sidebar {
+    background-color: var(--surface-sunken);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.stack-sidebar-header {
+    height: 54px;
+    box-sizing: border-box;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--success);
+    font-size: 0.8rem;
+    background-color: var(--surface-card);
+}
+
+.stack-sidebar-header strong {
+    color: var(--text-primary);
+}
+
+.notes-stack-cards-track {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.empty-notes-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 60px 16px;
+    color: var(--text-faint);
+    text-align: center;
+    font-size: 0.76rem;
+}
+
+/* Thẻ ghi chú Stack */
+.note-stack-card-item {
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 2px 6px rgba(var(--shadow-rgb), 0.04);
+    transition: all 0.15s ease;
+}
+
+.note-stack-card-item:hover {
+    transform: translateY(-2px);
+    border-color: var(--success-border);
+    box-shadow: 0 4px 12px rgba(var(--success-rgb), 0.08);
+}
+
+.note-stack-card-item.active-card {
+    border-color: var(--success);
+    background-color: var(--success-soft);
+    box-shadow: 0 0 0 2px rgba(var(--success-rgb), 0.15);
+}
+
+.stack-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.stack-card-top strong {
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.note-card-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.btn-rename-card-note,
+.btn-delete-card-note {
+    background: transparent;
+    border: none;
+    color: var(--text-faint);
+    cursor: pointer;
+    padding: 2px;
+    border-radius: 2px;
+    transition: all 0.12s ease;
+}
+
+.btn-rename-card-note:hover {
+    color: var(--success);
+    background-color: var(--success-soft);
+}
+
+.btn-delete-card-note:hover {
+    color: var(--danger);
+    background-color: var(--danger-soft);
+}
+
+.stack-card-snippet {
+    margin: 0;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.stack-card-bottom {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.66rem;
+    color: var(--text-faint);
+    margin-top: 4px;
+}
+
+/* --- Phân loại Type ghi chú (Badges & Pills) --- */
+.stack-card-title-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.note-type-pill {
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 10px;
+    flex-shrink: 0;
+    line-height: 1.4;
+}
+
+.note-type-pill.green {
+    color: var(--success);
+    background-color: var(--success-soft);
+    border: 1px solid var(--success-border);
+}
+
+.note-type-pill.blue {
+    color: var(--accent);
+    background-color: var(--accent-soft);
+    border: 1px solid var(--info-border);
+}
+
+.note-type-pill.purple {
+    color: var(--violet);
+    background-color: var(--violet-soft);
+    border: 1px solid var(--violet-border);
+}
+
+.note-type-pill.amber {
+    color: var(--warning-strong);
+    background-color: var(--warning-soft);
+    border: 1px solid var(--warning-border);
+}
+
+.note-type-pill.rose {
+    color: var(--danger-strong);
+    background-color: var(--danger-soft-2);
+    border: 1px solid var(--danger-border);
+}
+
+/* Bộ chọn Type nhanh trên thanh Editor */
+.editor-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.editor-type-selector {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 180px;
+    background-color: var(--surface-sunken);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 2px 8px;
+    flex-shrink: 0;
+}
+
+.type-icon-glyph {
+    color: var(--text-muted);
+}
+
+.note-type-select-dropdown {
+    border: none;
+    outline: none;
+    background: transparent;
+    min-width: 0;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 3px 0;
+}
+
+/* Popup Modal Rename & Type */
+.note-edit-popup-backdrop {
+    z-index: 1500 !important;
+}
+
+.note-edit-dialog-card {
+    background-color: var(--surface-card);
+    border-radius: 10px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: var(--shadow-modal);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    animation: fadeInModal 0.15s ease-out;
+}
+
+.note-edit-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    background-color: var(--surface-sunken);
+    border-bottom: 1px solid var(--surface-sunken-2);
+}
+
+.dialog-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    color: var(--text-primary);
+}
+
+.text-emerald {
+    color: var(--success);
+}
+
+.btn-close-edit-dialog {
+    background: transparent;
+    border: none;
+    color: var(--text-faint);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    padding: 2px;
+}
+
+.btn-close-edit-dialog:hover {
+    color: var(--text-primary);
+}
+
+.note-edit-dialog-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.dialog-form-unit {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dialog-form-unit label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.dialog-form-unit input {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    font-size: 0.84rem;
+    color: var(--text-primary);
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease;
+}
+
+.dialog-form-unit input:focus {
+    border-color: var(--success);
+    box-shadow: 0 0 0 3px rgba(var(--success-rgb), 0.1);
+}
+
+.note-types-pill-selection {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.type-choice-chip {
+    padding: 5px 12px;
+    border-radius: 10px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.12s ease;
+}
+
+.type-choice-chip.green {
+    background-color: var(--success-soft);
+    color: var(--success);
+    border-color: var(--success-border);
+}
+
+.type-choice-chip.green.selected {
+    background-color: var(--success);
+    color: var(--text-on-accent);
+    border-color: var(--success);
+}
+
+.type-choice-chip.blue {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--info-border);
+}
+
+.type-choice-chip.blue.selected {
+    background-color: var(--accent);
+    color: var(--text-on-accent);
+    border-color: var(--accent);
+}
+
+.type-choice-chip.purple {
+    background-color: var(--violet-soft);
+    color: var(--violet);
+    border-color: var(--violet-border);
+}
+
+.type-choice-chip.purple.selected {
+    background-color: var(--violet);
+    color: var(--text-on-accent);
+    border-color: var(--violet);
+}
+
+.type-choice-chip.amber {
+    background-color: var(--warning-soft);
+    color: var(--warning-strong);
+    border-color: var(--warning-border);
+}
+
+.type-choice-chip.amber.selected {
+    background-color: var(--warning-strong);
+    color: var(--text-on-accent);
+    border-color: var(--warning-strong);
+}
+
+.type-choice-chip.rose {
+    background-color: var(--danger-soft-2);
+    color: var(--danger-strong);
+    border-color: var(--danger-border);
+}
+
+.type-choice-chip.rose.selected {
+    background-color: var(--danger-strong);
+    color: var(--text-on-accent);
+    border-color: var(--danger-strong);
+}
+
+.dialog-footer-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--surface-sunken-2);
+}
+
+.btn-cancel-dialog {
+    padding: 7px 14px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface-card);
+    color: var(--text-tertiary);
+    border-radius: 10px;
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+
+.btn-cancel-dialog:hover {
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+}
+
+.btn-confirm-dialog {
+    padding: 7px 16px;
+    border: none;
+    background-color: var(--success);
+    color: var(--text-on-accent);
+    border-radius: 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.btn-confirm-dialog:hover {
+    background-color: var(--success-strong);
+}
+
+.btn-danger-dialog {
+    padding: 7px 16px;
+    border: none;
+    background-color: var(--danger);
+    color: var(--text-on-accent);
+    border-radius: 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.btn-danger-dialog:hover {
+    background-color: var(--danger-strong);
+}
+
+.doc-delete-confirm-text {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+/* --- Custom Type Dropdown (Hiện đại, bo góc mềm) --- */
+.editor-type-selector-custom {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+/* Nút bấm kích hoạt menu sổ xuống */
+.btn-type-selector-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    transition: all 0.15s ease;
+}
+
+.btn-type-selector-trigger:hover {
+    background-color: var(--surface-sunken);
+    border-color: var(--text-faint);
+    color: var(--text-primary);
+}
+
+.type-chevron-icon {
+    color: var(--text-faint);
+    transition: transform 0.2s ease;
+    transform: rotate(90deg);
+}
+
+.type-chevron-icon.open {
+    transform: rotate(-90deg);
+}
+
+/* Menu popup sổ xuống dạng Floating Card */
+.custom-type-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 50;
+    min-width: 155px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 10px 25px -4px rgba(var(--shadow-rgb), 0.12), 0 4px 6px -2px rgba(var(--shadow-rgb), 0.04);
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    animation: dropdownPop 0.15s ease-out;
+}
+
+@keyframes dropdownPop {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Từng dòng lựa chọn bên trong menu */
+.type-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 9px;
+    border: none;
+    background: transparent;
+    border-radius: 10px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.12s ease;
+}
+
+.type-dropdown-item:hover {
+    background-color: var(--surface-sunken-2);
+    color: var(--text-primary);
+}
+
+.type-dropdown-item.selected {
+    background-color: var(--success-soft);
+    color: var(--success);
+    font-weight: 600;
+}
+
+.check-mark-icon {
+    margin-left: auto;
+    color: var(--success);
+}
+
+/* Chấm tròn biểu thị màu sắc của loại ghi chú */
+.type-indicator-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.type-indicator-dot.green {
+    background-color: var(--success-bright);
+    box-shadow: 0 0 0 2px var(--success-soft-2);
+}
+
+.type-indicator-dot.blue {
+    background-color: var(--accent-bright);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.type-indicator-dot.purple {
+    background-color: var(--violet-bright);
+    box-shadow: 0 0 0 2px var(--violet-soft-2);
+}
+
+.type-indicator-dot.amber {
+    background-color: var(--warning);
+    box-shadow: 0 0 0 2px var(--warning-soft-2);
+}
+
+.type-indicator-dot.rose {
+    background-color: var(--danger-strong);
+    box-shadow: 0 0 0 2px var(--danger-soft);
+}
+
+@media (max-width: 1024px) {
+    .notes-modal-split-body {
+        grid-template-columns: 1fr;
+        overflow-y: auto;
+    }
+
+    .modal-half-right-notes {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 1180px) {
+    .document-insights-bar {
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 900px) {
+    .documents-split-container {
+        grid-template-columns: 1fr;
+        overflow-y: auto;
+    }
+
+    .documents-sidebar-list {
+        max-height: 320px;
+    }
+}
+
+@media (max-width: 720px) {
+    .documents-tab-bounds {
+        height: auto;
+        min-height: calc(100vh - 80px);
+        padding: 0 4px;
+    }
+
+    .preview-top-toolbar {
+        flex-wrap: wrap;
+    }
+}
+
+/* ======================================================== */
+/* DOCUMENT VIEWER — Word / Excel / PowerPoint / PDF        */
+/* Stage background: gray (light), blue-black (dark), white (blush) */
+/* ======================================================== */
+
+.preview-scroll-viewport {
+    position: relative;
+    align-items: stretch;
+    background-color: var(--viewer-stage);
+}
+
+.doc-viewer-frame {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+    background-color: var(--viewer-stage);
+}
+
+.doc-viewer-stage {
+    width: 100%;
+    min-height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.doc-viewer-stage.stage-pdf {
+    padding: 22px 22px 66px;
+}
+
+.doc-viewer-stage.stage-office {
+    padding: 24px 22px 62px;
+    min-height: 100%;
+    align-items: stretch;
+}
+
+/* Excel fills the whole preview section: no desk background / padding. */
+.doc-viewer-stage.stage-excel {
+    padding: 0;
+    height: 100%;
+    min-height: 100%;
+    align-items: stretch;
+    background-color: transparent;
+}
+
+.doc-viewer-stage.stage-excel .office-preview-shell {
+    height: 100%;
+    min-height: 100%;
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.doc-viewer-stage.stage-excel .spreadsheet-preview {
+    flex: 1;
+    min-height: 0;
+}
+
+.doc-viewer-stage.stage-excel .spreadsheet-table-viewport {
+    min-height: 0;
+}
+
+.doc-viewer-stage.stage-flush {
+    padding: 0;
+    align-items: stretch;
+}
+
+.viewer-page-badge {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    z-index: 6;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background-color: rgba(17, 24, 39, 0.82);
+    color: #f8fafc;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.viewer-nav-floating {
+    position: absolute;
+    left: 50%;
+    bottom: 13px;
+    transform: translateX(-50%);
+    z-index: 6;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background-color: rgba(17, 24, 39, 0.82);
+    color: #f8fafc;
+    font-size: 0.68rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.viewer-nav-floating button {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.viewer-nav-floating button:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.viewer-nav-floating button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.viewer-nav-floating span {
+    min-width: 52px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* --- PDF --- */
+.pdf-viewer-shell {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.pdf-document {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.pdf-page {
+    background-color: #ffffff;
+    box-shadow: var(--viewer-page-shadow);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.pdf-page canvas {
+    display: block;
+    border-radius: 2px;
+}
+
+/* --- Word --- */
+.docx-surface {
+    width: 100%;
+    max-width: 880px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+}
+
+.docx-render-container .docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+}
+
+.docx-render-container table td,
+.docx-render-container table th {
+    border-color: #d5dbe3;
+}
+
+/* --- PowerPoint --- */
+.slides-shell {
+    width: 100%;
+    max-width: 1080px;
+    min-height: 100%;
+    height: auto;
+    margin: 0 auto;
+    background-color: transparent;
+}
+
+/* Toàn bộ slide xếp dọc như các trang Word để cuộn liên tục. */
+.slides-viewer {
+    width: 100%;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 22px;
+}
+
+.slides-page {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.slides-page-number {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.pptx-slide-canvas {
+    position: relative;
+    width: 100%;
+    max-width: 980px;
+    overflow: hidden;
+    background-color: #ffffff;
+    border: 1px solid var(--viewer-page-border);
+    border-radius: 3px;
+    box-shadow: var(--viewer-page-shadow);
+    container-type: inline-size;
+    font-family: var(--font-sans);
+}
+
+.pptx-slide-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.pptx-el {
+    position: absolute;
+    box-sizing: border-box;
+}
+
+.pptx-image {
+    object-fit: contain;
+}
+
+.pptx-text {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0.6cqw 1.1cqw;
+    line-height: 1.14;
+}
+
+.pptx-text p {
+    margin: 0;
+}
+
+.pptx-text p + p {
+    margin-top: 0.4cqw;
+}
+
+.pptx-bullet {
+    white-space: pre-wrap;
+}
+
+.pptx-table-wrap {
+    overflow: hidden;
+}
+
+.pptx-table {
+    width: 100%;
+    height: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.pptx-table td {
+    padding: 0.4cqw 0.55cqw;
+    border: 1px solid rgba(15, 23, 42, 0.22);
+    color: #1f2328;
+    font-size: 1.55cqw;
+    line-height: 1.2;
+    vertical-align: top;
+    overflow: hidden;
+}
+
+.modal-half-left-viewer .doc-viewer-frame {
+    flex: 1;
+    min-height: 0;
+}

@@ -1,0 +1,40 @@
+# Dependencies / build output
+node_modules/
+dist/
+target/
+storage/
+db/
+*.class
+*.jar
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data (uploads, vector store, sqlite caches, BM25 index)
+rag-service/data/
+backend/storage/documents/*
+!backend/storage/documents/.gitkeep
+data/
+
+# Logs
+*.log
+logs/
+
+# Editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+docs/

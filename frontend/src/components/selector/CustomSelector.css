@@ -1,0 +1,183 @@
+.custom-select-container {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+/* Nút bấm hiển thị chính */
+.custom-select-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    transition: all 0.15s ease;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.custom-select-trigger:hover {
+    background-color: var(--surface-sunken);
+    border-color: var(--text-faint);
+    color: var(--text-primary);
+}
+
+.custom-select-trigger.open {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.12);
+}
+
+.custom-select-label {
+    flex: 1;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.custom-select-chevron {
+    color: var(--text-faint);
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.custom-select-chevron.open {
+    transform: rotate(180deg);
+}
+
+/* Menu Dropdown nổi */
+.custom-select-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    z-index: 100;
+    box-sizing: border-box;
+    min-width: 160px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow:
+        0 10px 25px -4px rgba(var(--shadow-rgb), 0.12),
+        0 4px 6px -2px rgba(var(--shadow-rgb), 0.04);
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    animation: selectMenuDrop 0.15s ease-out;
+}
+
+@keyframes selectMenuDrop {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Chế độ portal: menu position fixed gắn theo trigger, không bị ancestor cắt */
+.custom-select-menu.portal {
+    position: fixed;
+    z-index: 200;
+    top: auto;
+    left: auto;
+    max-width: min(320px, calc(100vw - 16px));
+}
+
+.custom-select-menu.portal.up {
+    animation: selectMenuRise 0.15s ease-out;
+}
+
+@keyframes selectMenuRise {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Từng Option */
+.custom-select-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    background: transparent;
+    border-radius: 10px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.12s ease;
+    white-space: nowrap;
+}
+
+.custom-select-option:hover {
+    background-color: var(--surface-sunken-2);
+    color: var(--text-primary);
+}
+
+.custom-select-option.selected {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.select-option-text {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.select-check-icon {
+    margin-left: auto;
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+/* Chấm tròn nhận diện màu sắc */
+.select-dot-indicator {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.select-dot-indicator.green {
+    background-color: var(--success-bright);
+    box-shadow: 0 0 0 2px var(--success-soft-2);
+}
+
+.select-dot-indicator.blue {
+    background-color: var(--accent-bright);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.select-dot-indicator.purple {
+    background-color: var(--violet-bright);
+    box-shadow: 0 0 0 2px var(--violet-soft-2);
+}
+
+.select-dot-indicator.amber {
+    background-color: var(--warning);
+    box-shadow: 0 0 0 2px var(--warning-soft-2);
+}
+
+.select-dot-indicator.rose {
+    background-color: var(--danger-strong);
+    box-shadow: 0 0 0 2px var(--danger-soft);
+}
