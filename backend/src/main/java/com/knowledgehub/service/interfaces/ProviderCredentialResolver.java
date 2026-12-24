@@ -28,5 +28,11 @@ public interface ProviderCredentialResolver {
      */
     List<ProviderType> availableProviders(UUID projectId, UUID userId);
 
+    /**
+     * Trả credential (key + endpoint) đang dùng cho provider mà không cần
+     * model catalog, phục vụ việc gọi API danh sách model của provider.
+     */
+    ResolvedProviderResponse resolveForModelDiscovery(UUID projectId, UUID userId, ProviderType provider);
+
     void invalidate(UUID projectId, UUID userId);
 }

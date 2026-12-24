@@ -10,8 +10,10 @@ from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 from app.core.provider_errors import ProviderError, provider_error_from_http, retry_after_from_headers
+from app.rag.tool_types import ModelTurn, ToolCall
 from app.rag.types import LLMUsage
 
 
@@ -124,6 +126,33 @@ class MockLLM:
         answer = self.complete(prompt, system_prompt=system_prompt, **kwargs)
         for index in range(0, len(answer), 48):
             yield answer[index : index + 48]
+
+    def stream_turn(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        system_prompt = "\n\n".join(
+            str(message.get("content") or "")
+            for message in messages
+            if message.get("role") == "system" and message.get("content")
+        )
+        prompt = next(
+            (
+                str(message.get("content") or "")
+                for message in reversed(messages)
+                if message.get("role") == "user"
+            ),
+            "",
+        )
+        answer = self.complete(prompt, system_prompt=system_prompt or None)
+        for index in range(0, len(answer), 48):
+            yield {"type": "text", "text": answer[index : index + 48]}
+        yield {
+            "type": "turn",
+            "turn": ModelTurn(content=answer, finish_reason="stop", usage=self.last_usage),
+        }
 
 
 class LLMFactory:
@@ -275,7 +304,7 @@ class OpenAICompatibleChatModel:
                     )
                 return answer.strip()
             except HTTPError as exc:
-                if (exc.code == 429 or exc.code >= 500) and attempt < self._max_retries:
+                if exc.code >= 500 and attempt < self._max_retries:
                     self._sleep_before_retry(attempt)
                     continue
                 retry_headers = dict(exc.headers.items()) if exc.headers else None
@@ -375,6 +404,177 @@ class OpenAICompatibleChatModel:
         else:
             self.last_usage = _estimated_usage(self.provider, self.model_name, prompt, "".join(collected))
 
+    def stream_turn(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        body: dict[str, Any] = {
+            "model": self.model_name,
+            "messages": messages,
+            "temperature": self._temperature,
+            "max_tokens": self._max_tokens,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = "auto"
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        request = Request(
+            f"{self._base_url}/chat/completions",
+            data=json.dumps(body).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+
+        tool_acc: dict[int, dict[str, str]] = {}
+        content_parts: list[str] = []
+        reasoning_parts: list[str] = []
+        usage_payload: dict[str, Any] = {}
+        finish_reason: str | None = None
+
+        def merge_tool_calls(raw_calls: Any, *, replace_arguments: bool = False) -> None:
+            if not isinstance(raw_calls, list):
+                return
+            for raw in raw_calls:
+                if not isinstance(raw, dict):
+                    continue
+                try:
+                    index = int(raw.get("index") or 0)
+                except (TypeError, ValueError):
+                    index = 0
+                slot = tool_acc.setdefault(index, {"id": "", "name": "", "arguments": ""})
+                if isinstance(raw.get("id"), str) and raw["id"]:
+                    slot["id"] = raw["id"]
+                function = raw.get("function")
+                if not isinstance(function, dict):
+                    continue
+                name = function.get("name")
+                if isinstance(name, str) and name:
+                    if not slot["name"] or name.startswith(slot["name"]):
+                        slot["name"] = name
+                    else:
+                        slot["name"] += name
+                args = function.get("arguments")
+                if isinstance(args, str) and args:
+                    if replace_arguments:
+                        slot["arguments"] = args
+                    else:
+                        slot["arguments"] += args
+
+        try:
+            with urlopen(request, timeout=self._timeout) as response:
+                if response.headers.get_content_type() == "application/json":
+                    payload = json.loads(response.read().decode("utf-8"))
+                    choices = payload.get("choices")
+                    raw_choice = choices[0] if isinstance(choices, list) and choices else {}
+                    choice: dict[str, Any] = raw_choice if isinstance(raw_choice, dict) else {}
+                    message = choice.get("message")
+                    if isinstance(message, dict):
+                        text = message.get("content")
+                        if isinstance(text, str) and text:
+                            content_parts.append(text)
+                            yield {"type": "text", "text": text}
+                        reasoning = message.get("reasoning_content") or message.get("reasoning")
+                        if isinstance(reasoning, str) and reasoning:
+                            reasoning_parts.append(reasoning)
+                            yield {"type": "reasoning", "text": reasoning}
+                        merge_tool_calls(message.get("tool_calls"), replace_arguments=True)
+                    if choice.get("finish_reason"):
+                        finish_reason = str(choice["finish_reason"])
+                    if isinstance(payload.get("usage"), dict):
+                        usage_payload = payload["usage"]
+                else:
+                    for raw_line in response:
+                        line = raw_line.decode("utf-8", errors="ignore").strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            payload = json.loads(data)
+                        except json.JSONDecodeError:
+                            continue
+                        if isinstance(payload.get("usage"), dict):
+                            usage_payload = payload["usage"]
+                        choices = payload.get("choices")
+                        if not isinstance(choices, list) or not choices:
+                            continue
+                        stream_choice: dict[str, Any] = (
+                            choices[0] if isinstance(choices[0], dict) else {}
+                        )
+                        raw_delta = stream_choice.get("delta")
+                        delta: dict[str, Any] = raw_delta if isinstance(raw_delta, dict) else {}
+                        reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                        if isinstance(reasoning, str) and reasoning:
+                            reasoning_parts.append(reasoning)
+                            yield {"type": "reasoning", "text": reasoning}
+                        text = delta.get("content")
+                        if isinstance(text, str) and text:
+                            content_parts.append(text)
+                            yield {"type": "text", "text": text}
+                        merge_tool_calls(delta.get("tool_calls"))
+                        message = stream_choice.get("message")
+                        if isinstance(message, dict):
+                            merge_tool_calls(message.get("tool_calls"), replace_arguments=True)
+                        finish = stream_choice.get("finish_reason")
+                        if finish:
+                            finish_reason = str(finish)
+        except HTTPError as exc:
+            retry_headers = dict(exc.headers.items()) if exc.headers else None
+            raise provider_error_from_http(
+                exc.code,
+                provider=self.provider,
+                action="Chat provider",
+                retry_after=retry_after_from_headers(retry_headers),
+            ) from exc
+        except (URLError, TimeoutError) as exc:
+            raise ProviderError("timeout", "Chat provider stream timed out", provider=self.provider) from exc
+        except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
+            raise ProviderError(
+                "bad_response",
+                "Chat provider returned an invalid response",
+                provider=self.provider,
+            ) from exc
+
+        calls: list[ToolCall] = []
+        for index in sorted(tool_acc):
+            slot = tool_acc[index]
+            name = slot["name"].strip()
+            if not name:
+                continue
+            calls.append(
+                ToolCall(
+                    id=slot["id"] or f"call_{index}_{uuid4().hex[:8]}",
+                    name=name,
+                    arguments=slot["arguments"] or "{}",
+                )
+            )
+        answer = "".join(content_parts)
+        if usage_payload:
+            usage = _openai_usage({"usage": usage_payload}, self.provider, self.model_name)
+        else:
+            usage = _estimated_usage(
+                self.provider,
+                self.model_name,
+                json.dumps(messages, ensure_ascii=False),
+                answer,
+            )
+        self.last_usage = usage
+        turn = ModelTurn(
+            content=answer,
+            reasoning="".join(reasoning_parts),
+            tool_calls=calls,
+            finish_reason=finish_reason,
+            usage=usage,
+        )
+        yield {"type": "turn", "turn": turn}
+
 
 class GeminiChatModel:
     def __init__(
@@ -431,7 +631,7 @@ class GeminiChatModel:
                     )
                 return answer.strip()
             except HTTPError as exc:
-                if (exc.code == 429 or exc.code >= 500) and attempt < self._max_retries:
+                if exc.code >= 500 and attempt < self._max_retries:
                     self._sleep_before_retry(attempt)
                     continue
                 retry_headers = dict(exc.headers.items()) if exc.headers else None
@@ -636,7 +836,7 @@ class AnthropicChatModel:
                     )
                 return answer
             except HTTPError as exc:
-                if (exc.code == 429 or exc.code >= 500) and attempt < self._max_retries:
+                if exc.code >= 500 and attempt < self._max_retries:
                     self._sleep_before_retry(attempt)
                     continue
                 retry_headers = dict(exc.headers.items()) if exc.headers else None

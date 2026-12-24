@@ -68,7 +68,41 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    max-height: 260px;
+    overflow-y: auto;
     animation: selectMenuDrop 0.15s ease-out;
+}
+
+.custom-select-search {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+    padding: 2px 0 4px;
+    background-color: var(--surface-card);
+}
+
+.custom-select-search input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+    font-size: 0.72rem;
+    font-family: inherit;
+    outline: none;
+}
+
+.custom-select-search input:focus {
+    border-color: var(--border-strong);
+    background-color: var(--surface-sunken-2);
+}
+
+.custom-select-empty {
+    padding: 8px 10px;
+    font-size: 0.72rem;
+    color: var(--text-faint);
 }
 
 @keyframes selectMenuDrop {

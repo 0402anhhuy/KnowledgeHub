@@ -1,8 +1,10 @@
-"""Project-agent endpoints backed by real ``skills/`` folders.
+"""Project-agent endpoints backed by real ``skills/`` folders and tools.
 
-``GET /skills`` lists the skill packages on disk. ``POST /agent/stream`` loads
-the selected skills, emits a tool event for every file it reads, and streams the
-model answer as the same SSE event shape the Workbench chat already renders.
+``GET /skills`` lists the skill packages on disk. ``POST /agent/stream`` builds
+a system prompt with the progressive-disclosure skills catalog, runs the
+tool-calling agent loop (read/write/edit/glob/grep inside a sandboxed
+workspace), and streams the same SSE event shape the Workbench UI already
+renders.
 """
 
 from __future__ import annotations
@@ -13,17 +15,21 @@ import logging
 import re
 import time
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.agent.runner import run_agent_loop
+from app.agent.tools import TOOL_SPECS, ToolContext
 from app.core.context import request_id_context
 from app.core.errors import ApiError, ErrorCode
 from app.core.provider_errors import ProviderError, provider_api_error
 from app.core.security import require_api_key
 from app.rag.llm_resolver import create_chat_model, usage_of
+from app.skills.catalog import render_skill_catalog
 from app.skills.loader import SKILL_FILE, Skill, SkillNotFoundError, SkillRegistry
 
 router = APIRouter(tags=["agent"], dependencies=[Depends(require_api_key)])
@@ -45,6 +51,9 @@ class AgentRunRequest(BaseModel):
     skill_mode: str = Field(default="Auto", alias="skillMode", max_length=20)
     project_id: str | None = Field(default=None, alias="projectId", max_length=64)
     user_id: str | None = Field(default=None, alias="userId", max_length=64)
+    provider: str | None = Field(default=None, max_length=30)
+    model: str | None = Field(default=None, max_length=120)
+    max_steps: int | None = Field(default=None, alias="maxSteps", ge=1, le=50)
     include_thinking: bool = Field(default=True, alias="includeThinking")
     project_context: str | None = Field(default=None, alias="projectContext", max_length=200000)
     history: list[AgentHistoryMessage] = Field(default_factory=list, max_length=20)
@@ -76,6 +85,13 @@ def _strip_skill_tokens(query: str, skill_ids: list[str]) -> str:
             cleaned,
         )
     return re.sub(r"\s{2,}", " ", cleaned).strip() or query.strip()
+
+
+def _resolve_workspace_root(configured: str) -> Path:
+    raw = Path(configured or "./data/agent_workspace").expanduser()
+    if raw.is_absolute():
+        return raw.resolve()
+    return (Path.cwd() / raw).resolve()
 
 
 class _Trace:
@@ -177,12 +193,14 @@ def _build_system_prompt(
     history: list[AgentHistoryMessage],
     max_file_chars: int,
     max_history: int,
+    skill_catalog: str | None = None,
 ) -> str:
     sections: list[str] = [
         "You are the Workbench project agent. Work on the user's real project.",
-        "Follow every loaded skill below as operating instructions. Reference real "
-        "file paths from the project context. Never invent file contents or claim "
-        "you changed a file unless the tool output proves it.",
+        "Use the provided tools (read, write, edit, glob, grep) to inspect files and "
+        "make changes. Follow every loaded skill below as operating instructions. "
+        "Reference real file paths from the project context. Never invent file "
+        "contents or claim you changed a file unless the tool output proves it.",
     ]
     for skill in skills:
         body = skill.body[:max_file_chars]
@@ -190,6 +208,8 @@ def _build_system_prompt(
             f'<skill id="{skill.id}" name="{skill.name}" path="{skill.path}">\n'
             f"{body}\n</skill>"
         )
+    if skill_catalog:
+        sections.append(skill_catalog)
     if project_context and project_context.strip():
         sections.append(f"<project_context>\n{project_context.strip()}\n</project_context>")
     if history:
@@ -228,24 +248,17 @@ async def agent_stream(
 ) -> StreamingResponse:
     settings = request.app.state.settings
     registry = SkillRegistry.from_setting(settings.skills.root)
-    known = {skill.id for skill in registry.scan()}
+    all_skills = registry.scan()
+    known = {skill.id for skill in all_skills}
     explicit = list(payload.skill_ids) + _known_skill_tokens(payload.query, known)
-
-    try:
-        skills = registry.select(
-            query=payload.query,
-            explicit=explicit,
-            mode=payload.skill_mode,
-            limit=settings.skills.auto_max_skills,
-        )
-    except SkillNotFoundError as exc:
-        raise ApiError(ErrorCode.NOT_FOUND, str(exc), status_code=404) from exc
 
     try:
         resolution = create_chat_model(
             request,
             project_id=payload.project_id,
             user_id=payload.user_id,
+            provider=payload.provider,
+            model=payload.model,
         )
     except ProviderError as exc:
         raise provider_api_error(exc) from exc
@@ -255,14 +268,57 @@ async def agent_stream(
             "RAG model provider failed",
             status_code=502,
         ) from exc
+
+    tool_capable = callable(getattr(resolution.model, "stream_turn", None))
+
+    try:
+        if explicit:
+            skills = registry.select(
+                query=payload.query,
+                explicit=explicit,
+                mode=payload.skill_mode,
+                limit=settings.skills.auto_max_skills,
+            )
+        elif tool_capable:
+            # CodeGPT-style progressive disclosure: the catalog lists every
+            # skill and the model loads the matching SKILL.md with the read tool.
+            skills = []
+        else:
+            skills = registry.select(
+                query=payload.query,
+                explicit=[],
+                mode=payload.skill_mode,
+                limit=settings.skills.auto_max_skills,
+            )
+    except SkillNotFoundError as exc:
+        raise ApiError(ErrorCode.NOT_FOUND, str(exc), status_code=404) from exc
+
+    skill_catalog = render_skill_catalog(all_skills) if tool_capable else None
     clean_query = _strip_skill_tokens(payload.query, [skill.id for skill in skills])
     system_prompt = _build_system_prompt(
         skills=skills,
         project_context=payload.project_context,
-        history=payload.history,
+        history=[] if tool_capable else payload.history,
         max_file_chars=settings.skills.max_file_chars,
         max_history=settings.skills.history_max_messages,
+        skill_catalog=skill_catalog,
     )
+    agent_messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+    if tool_capable:
+        for message in payload.history:
+            if message.role in {"user", "assistant"} and message.content.strip():
+                agent_messages.append({"role": message.role, "content": message.content})
+    agent_messages.append({"role": "user", "content": clean_query})
+
+    workspace_root = _resolve_workspace_root(settings.agent.workspace_root)
+    tool_context = ToolContext(
+        workspace_root=workspace_root,
+        skills_root=registry.root,
+        allow_write=settings.agent.allow_write,
+        max_result_chars=settings.agent.max_tool_result_chars,
+        max_read_chars=settings.agent.max_read_chars,
+    )
+    max_steps = payload.max_steps or settings.agent.max_steps
 
     async def generate() -> AsyncGenerator[str, None]:
         started = time.perf_counter()
@@ -276,16 +332,25 @@ async def agent_stream(
                 "provider": resolution.provider,
                 "model": resolution.model_name,
                 "skills": [skill.id for skill in skills],
+                "toolCapable": tool_capable,
+                "tools": [spec["function"]["name"] for spec in TOOL_SPECS] if tool_capable else [],
                 "request_id": request_id_context.get(),
             },
         )
 
         if payload.include_thinking:
-            selection = (
-                "Đã chọn skill: " + ", ".join(skill.id for skill in skills)
-                if skills
-                else "Không có skill nào khớp; trả lời bằng ngữ cảnh project."
-            )
+            if tool_capable and not explicit:
+                selection = (
+                    f"Đã cung cấp catalog {len(all_skills)} skill; model tự đọc skill phù hợp bằng tool read."
+                    if all_skills
+                    else "Không có skill nào; trả lời bằng ngữ cảnh project và tools."
+                )
+            else:
+                selection = (
+                    "Đã chọn skill: " + ", ".join(skill.id for skill in skills)
+                    if skills
+                    else "Không có skill nào khớp; trả lời bằng ngữ cảnh project."
+                )
             trace.thinking("thinking-skill", selection + "\n")
             yield _sse("thinking_delta", {"type": "thinking_delta", "id": "thinking-skill", "text": selection})
 
@@ -387,25 +452,77 @@ async def agent_stream(
             )
             return
 
-        stream = resolution.model.stream(clean_query, system_prompt=system_prompt)
+        done_event: dict[str, Any] = {}
+        events = run_agent_loop(
+            model=resolution.model,
+            messages=agent_messages,
+            tool_context=tool_context,
+            max_steps=max_steps,
+        )
         try:
             while True:
                 if await request.is_disconnected():
                     break
-                pending = asyncio.create_task(asyncio.to_thread(next, stream, None))
+                pending = asyncio.create_task(asyncio.to_thread(next, events, None))
                 while True:
                     try:
-                        piece = await asyncio.wait_for(asyncio.shield(pending), timeout=15)
+                        event = await asyncio.wait_for(asyncio.shield(pending), timeout=15)
                         break
                     except TimeoutError:
                         yield ": ping\n\n"
-                if piece is None:
+                if event is None:
                     break
-                if not piece:
-                    continue
-                answer_parts.append(piece)
-                trace.delta("answer", "text", piece)
-                yield _sse("text_delta", {"type": "text_delta", "id": "answer", "text": piece})
+                event_type = event.get("type")
+                if event_type == "text":
+                    piece = str(event.get("text") or "")
+                    if not piece:
+                        continue
+                    answer_parts.append(piece)
+                    trace.delta("answer", "text", piece)
+                    yield _sse("text_delta", {"type": "text_delta", "id": "answer", "text": piece})
+                elif event_type == "reasoning":
+                    piece = str(event.get("text") or "")
+                    if not piece:
+                        continue
+                    trace.delta("thinking-model", "thinking", piece)
+                    yield _sse(
+                        "thinking_delta",
+                        {"type": "thinking_delta", "id": "thinking-model", "text": piece},
+                    )
+                elif event_type == "tool_start":
+                    part_id = str(event.get("id") or "")
+                    name = str(event.get("name") or "")
+                    raw_input = event.get("input")
+                    tool_input: dict[str, Any] = raw_input if isinstance(raw_input, dict) else {}
+                    trace.tool_start(part_id, name, tool_input)
+                    yield _sse(
+                        "tool_start",
+                        {
+                            "type": "tool_start",
+                            "id": part_id,
+                            "name": name,
+                            "input": tool_input,
+                        },
+                    )
+                elif event_type == "tool_result":
+                    part_id = str(event.get("id") or "")
+                    status = str(event.get("status") or "success")
+                    output = str(event.get("output") or "")
+                    raw_meta = event.get("meta")
+                    tool_meta: dict[str, Any] | None = raw_meta if isinstance(raw_meta, dict) else None
+                    trace.tool_result(part_id, status=status, output=output, meta=tool_meta)
+                    yield _sse(
+                        "tool_result",
+                        {
+                            "type": "tool_result",
+                            "id": part_id,
+                            "status": status,
+                            "output": output,
+                            "meta": tool_meta,
+                        },
+                    )
+                elif event_type == "done":
+                    done_event = event
         except ProviderError as exc:
             message = str(exc) or "Chat provider failed"
             trace.fail(message)
@@ -463,6 +580,9 @@ async def agent_stream(
                 "model": resolution.model_name,
                 "usage": usage_of(resolution),
                 "skills": [skill.id for skill in loaded],
+                "steps": done_event.get("steps", 0),
+                "tool_calls": done_event.get("tool_calls", 0),
+                "paused": bool(done_event.get("paused")),
                 "parts": trace.parts,
             },
         )

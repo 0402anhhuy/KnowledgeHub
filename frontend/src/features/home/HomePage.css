@@ -1,0 +1,1202 @@
+/* ==========================================================================
+   Homepage — RAG Chatbox
+   Dùng token của app (light / dark / pink). Không hard-code màu chữ/nền trực
+   tiếp trong rule; chỉ định nghĩa biến local theo theme ở đầu file.
+   ========================================================================== */
+
+:root {
+    --home-primary-bg: var(--success-strong);
+    --home-primary-bg-hover: var(--success-deep);
+    --home-on-primary: var(--text-on-accent);
+}
+
+[data-theme="dark"] {
+    --home-primary-bg: #238636;
+    --home-primary-bg-hover: #1c7430;
+    --home-on-primary: #ffffff;
+}
+
+.home-page {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    font-size: 0.875rem;
+    color: var(--text-primary);
+}
+
+.home-page svg {
+    stroke-width: 1.8;
+}
+
+/* Focus chung cho mọi phần tử bấm được */
+.home-page button:focus-visible,
+.home-page a:focus-visible,
+.home-page input:focus-visible,
+.home-page textarea:focus-visible,
+.home-picker button:focus-visible,
+.home-picker input:focus-visible,
+.home-picker .custom-select-trigger:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.home-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.home-spin {
+    animation: home-spin 0.8s linear infinite;
+}
+
+@keyframes home-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ------------------------------------------------------------------ Header */
+.home-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.home-header-copy {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.home-header-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background-color: var(--home-primary-bg);
+    color: var(--home-on-primary);
+}
+
+.home-header-text {
+    min-width: 0;
+}
+
+.home-header-text h1 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.home-header-text p {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: var(--text-secondary);
+}
+
+.home-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* ----------------------------------------------------------------- Buttons */
+.home-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease,
+        transform 0.1s ease;
+}
+
+.home-btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.home-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.home-btn--primary {
+    background-color: var(--home-primary-bg);
+    color: var(--home-on-primary);
+}
+
+.home-btn--primary:hover:not(:disabled) {
+    background-color: var(--home-primary-bg-hover);
+}
+
+.home-btn--secondary {
+    background-color: var(--surface-card);
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+}
+
+.home-btn--secondary:hover:not(:disabled) {
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+}
+
+.home-btn--sm {
+    padding: 0 12px;
+    font-size: 0.8125rem;
+}
+
+.home-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--success-strong);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+
+.home-link-btn:hover {
+    background-color: var(--surface-sunken);
+    color: var(--success-deep);
+}
+
+.home-icon-btn {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.home-icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+}
+
+.home-icon-btn:hover {
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+}
+
+/* --------------------------------------------------------------- Main grid */
+.home-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 24px;
+    align-items: start;
+}
+
+.home-col-main {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+}
+
+.home-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.home-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.home-section-head,
+.home-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.home-section-head h2,
+.home-card-head h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.home-section-note {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-align: right;
+}
+
+.home-card {
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    min-width: 0;
+}
+
+.home-card-empty {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------- Hỏi nhanh
+   Khung "Vũ trụ tri thức": đổi bảng màu theo theme (light / dark / pink) để
+   thiên hà và chữ luôn hòa với phần còn lại của app. */
+.home-ask {
+    /* Theme mặc định = light */
+    --ask-frame-bg: #eef7f2;
+    --ask-frame-border: rgba(4, 120, 87, 0.22);
+    --ask-glow: rgba(16, 185, 129, 0.24);
+    --ask-text: #0f172a;
+    --ask-muted: #475569;
+    --ask-border: rgba(15, 23, 42, 0.16);
+    --ask-surface: rgba(255, 255, 255, 0.72);
+    --ask-surface-hover: rgba(255, 255, 255, 0.94);
+    --ask-accent: #047857;
+    --ask-btn-bg: #059669;
+    --ask-btn-hover: #047857;
+    --ask-btn-text: #ffffff;
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--ask-frame-border);
+    border-radius: 14px;
+    background-color: var(--ask-frame-bg);
+    overflow: hidden;
+    isolation: isolate;
+}
+
+[data-theme="dark"] .home-ask {
+    --ask-frame-bg: #050908;
+    --ask-frame-border: rgba(167, 243, 208, 0.22);
+    --ask-glow: rgba(110, 231, 183, 0.28);
+    --ask-text: #f8fafc;
+    --ask-muted: #94a3b8;
+    --ask-border: rgba(255, 255, 255, 0.16);
+    --ask-surface: rgba(4, 10, 8, 0.62);
+    --ask-surface-hover: rgba(14, 34, 27, 0.82);
+    --ask-accent: #6ee7b7;
+    --ask-btn-bg: #059669;
+    --ask-btn-hover: #047857;
+    --ask-btn-text: #ffffff;
+}
+
+[data-theme="pink"] .home-ask {
+    --ask-frame-bg: #fff2f8;
+    --ask-frame-border: rgba(219, 39, 119, 0.22);
+    --ask-glow: rgba(244, 114, 182, 0.26);
+    --ask-text: #40222f;
+    --ask-muted: #7a5566;
+    --ask-border: rgba(64, 34, 47, 0.16);
+    --ask-surface: rgba(255, 255, 255, 0.72);
+    --ask-surface-hover: rgba(255, 255, 255, 0.94);
+    --ask-accent: #db2777;
+    --ask-btn-bg: #db2777;
+    --ask-btn-hover: #be185d;
+    --ask-btn-text: #ffffff;
+}
+
+.home-ask-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 420px;
+    padding: 20px;
+    box-sizing: border-box;
+    color: var(--ask-text);
+}
+
+.home-ask-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ask-text);
+}
+
+.home-ask-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+}
+
+.home-ask-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 6px 6px;
+    border: 1px solid var(--ask-border);
+    border-radius: 12px;
+    background-color: var(--ask-surface);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease,
+        background-color 0.15s ease;
+}
+
+.home-ask-composer:focus-within {
+    border-color: var(--ask-accent);
+    box-shadow: 0 0 0 1px var(--ask-accent);
+    background-color: var(--ask-surface-hover);
+}
+
+.home-ask-input {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 96px;
+    padding: 10px 10px 6px;
+    border: none;
+    border-radius: 8px;
+    background-color: transparent;
+    color: var(--ask-text);
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    resize: none;
+}
+
+.home-page .home-ask--universe .home-ask-input:focus-visible {
+    outline: none;
+}
+
+.home-ask-input::placeholder {
+    color: var(--ask-muted);
+}
+
+.home-ask-input:disabled {
+    opacity: 0.7;
+}
+
+.home-ask-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 0 2px 0 6px;
+}
+
+.home-ask-controls-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.home-model-selector .custom-select-trigger {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+}
+
+.home-model-selector .custom-select-trigger:hover,
+.home-model-selector .custom-select-trigger.open {
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+}
+
+.home-ask--universe .home-model-selector .custom-select-trigger {
+    border-color: var(--ask-border);
+    background-color: var(--ask-surface);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: var(--ask-text);
+}
+
+.home-ask--universe .home-model-selector .custom-select-trigger:hover,
+.home-ask--universe .home-model-selector .custom-select-trigger.open {
+    border-color: var(--ask-accent);
+    background-color: var(--ask-surface-hover);
+    color: var(--ask-text);
+}
+
+.home-model-icon {
+    color: var(--text-muted);
+}
+
+.home-ask--universe .home-model-icon {
+    color: var(--ask-muted);
+}
+
+.home-ask-hotkey {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.home-ask--universe .home-ask-hotkey {
+    color: var(--ask-muted);
+}
+
+.home-send-btn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 10px;
+    background-color: var(--home-primary-bg);
+    color: var(--home-on-primary);
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        transform 0.1s ease;
+}
+
+.home-ask--universe .home-send-btn {
+    background-color: var(--ask-btn-bg);
+    color: var(--ask-btn-text);
+}
+
+.home-send-btn:hover:not(:disabled) {
+    background-color: var(--home-primary-bg-hover);
+}
+
+.home-ask--universe .home-send-btn:hover:not(:disabled) {
+    background-color: var(--ask-btn-hover);
+}
+
+.home-send-btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.home-send-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Focus trên nền tối: dùng màu nhấn của theme cho đủ tương phản. */
+.home-page .home-ask--universe button:focus-visible,
+.home-page .home-ask--universe .custom-select-trigger:focus-visible {
+    outline-color: var(--ask-accent);
+}
+
+/* ---------------------------------------------------------- Tiếp tục học */
+.home-chat-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.home-chat-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 88px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        transform 0.1s ease;
+}
+
+.home-chat-card:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background-color: var(--surface-sunken);
+}
+
+.home-chat-card:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.home-chat-card:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.home-chat-card--new {
+    align-items: center;
+    border-style: dashed;
+    background-color: transparent;
+}
+
+.home-chat-card-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.home-chat-card-copy strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text-primary);
+}
+
+.home-chat-card-copy small {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.home-chat-card-copy small i {
+    font-style: normal;
+}
+
+.home-card-icon {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+}
+
+/* Bảng màu icon công cụ (theo theme qua token) */
+.home-tone--blue {
+    background-color: var(--accent-soft);
+    color: var(--accent-hover);
+}
+
+.home-tone--amber {
+    background-color: var(--warning-soft-2);
+    color: var(--warning-deep);
+}
+
+.home-tone--green {
+    background-color: var(--success-soft-2);
+    color: var(--success-strong);
+}
+
+.home-tone--violet {
+    background-color: var(--violet-soft-2);
+    color: var(--violet);
+}
+
+.home-tone--red {
+    background-color: var(--danger-soft);
+    color: var(--danger-deep);
+}
+
+.home-tone--teal {
+    background-color: var(--success-soft);
+    color: var(--success-strong);
+}
+
+.home-tone--neutral {
+    background-color: var(--surface-sunken-2);
+    color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------- Studio */
+.home-studio-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.home-studio-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 118px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        transform 0.1s ease;
+}
+
+.home-studio-tile:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background-color: var(--surface-sunken);
+}
+
+.home-studio-tile:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.home-studio-tile:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.home-studio-tile-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.home-studio-tile-copy strong {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.home-studio-tile-copy small {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+/* ----------------------------------------------------------- Tiến độ học */
+.home-progress-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.home-progress-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 6px;
+    border: 1px solid var(--border-faint);
+    border-radius: 10px;
+    background-color: var(--surface-sunken);
+    text-align: center;
+}
+
+.home-progress-stat strong {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.home-progress-stat small {
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+}
+
+.home-progress-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.home-progress-actions .home-btn {
+    width: 100%;
+}
+
+/* ------------------------------------------------------- Nguồn mới thêm */
+.home-source-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.home-source-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 6px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.home-source-row:hover {
+    background-color: var(--surface-sunken);
+}
+
+.home-source-icon {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+}
+
+.home-source-icon--doc {
+    background: transparent;
+}
+
+.home-source-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.home-source-copy strong {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.home-source-copy small {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+/* ------------------------------------------------- Nhập từ URL / YouTube */
+.home-url-form {
+    margin-top: 12px;
+}
+
+.home-url-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.home-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+}
+
+.home-input::placeholder {
+    color: var(--text-faint);
+}
+
+.home-input.is-invalid {
+    border-color: var(--danger);
+}
+
+.home-input:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.home-url-row .home-btn {
+    flex-shrink: 0;
+}
+
+.home-field-error {
+    margin: 6px 0 0;
+    font-size: 0.75rem;
+    color: var(--danger-strong);
+}
+
+.home-url-hint {
+    margin: 8px 0 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+/* --------------------------------------------------- Hướng dẫn 3 bước */
+.home-guide-steps {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.home-guide-step {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background-color: var(--surface-sunken);
+}
+
+.home-guide-num {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background-color: var(--home-primary-bg);
+    color: var(--home-on-primary);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.home-guide-copy strong {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.home-guide-copy p {
+    margin: 2px 0 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+/* -------------------------------------------------------- Lỗi / Skeleton */
+.home-block-error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border: 1px solid var(--danger-border);
+    border-radius: 10px;
+    background-color: var(--danger-soft-2);
+    color: var(--danger-strong);
+    font-size: 0.8125rem;
+}
+
+.home-block-error > span {
+    flex: 1;
+    min-width: 140px;
+}
+
+.home-sk-card,
+.home-sk-stat,
+.home-sk-bar,
+.home-sk-row {
+    background-color: var(--surface-sunken-2);
+    animation: home-pulse 1.2s ease-in-out infinite;
+}
+
+.home-sk-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.home-sk-card {
+    height: 88px;
+    border-radius: 14px;
+}
+
+.home-sk-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.home-sk-stat-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.home-sk-stat {
+    height: 58px;
+    border-radius: 10px;
+}
+
+.home-sk-bar {
+    height: 44px;
+    border-radius: 10px;
+}
+
+.home-sk-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.home-sk-row {
+    height: 48px;
+    border-radius: 10px;
+}
+
+.home-sk-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.home-sk-tile {
+    height: 118px;
+    border-radius: 14px;
+    background-color: var(--surface-sunken-2);
+}
+
+@keyframes home-pulse {
+    0%,
+    100% {
+        opacity: 0.55;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+/* ------------------------------------------------- Studio picker modal */
+.home-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.home-picker-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.home-picker-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.home-picker-selector .custom-select-trigger {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+}
+
+.home-picker-docs {
+    list-style: none;
+    margin: 0;
+    padding: 6px;
+    max-height: 240px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.home-picker-doc {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.home-picker-doc:hover {
+    background-color: var(--surface-sunken);
+}
+
+.home-picker-doc input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.home-picker-check {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    background-color: var(--surface-card);
+    color: var(--solid-invert-text);
+}
+
+.home-picker-doc input:checked + .home-picker-check {
+    border-color: var(--solid-invert-bg);
+    background-color: var(--solid-invert-bg);
+}
+
+.home-picker-doc input:focus-visible + .home-picker-check {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.home-picker-doc-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ Responsive */
+@media (max-width: 1199px) {
+    .home-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .home-col-side {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+
+    .home-col-side > .home-card:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 767px) {
+    .home-page {
+        padding: 4px 0;
+        gap: 20px;
+    }
+
+    .home-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .home-header-actions .home-btn {
+        flex: 1;
+    }
+
+    .home-chat-grid,
+    .home-sk-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .home-studio-grid,
+    .home-sk-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-col-side {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .home-ask-hotkey,
+    .home-section-note {
+        display: none;
+    }
+
+    .home-guide-step {
+        grid-template-columns: 32px minmax(0, 1fr);
+    }
+
+    .home-guide-step .home-btn {
+        grid-column: 2;
+        justify-self: start;
+    }
+}
+
+@media (max-width: 420px) {
+    .home-studio-grid,
+    .home-sk-tiles {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .home-url-row {
+        flex-direction: column;
+    }
+
+    .home-url-row .home-btn {
+        width: 100%;
+    }
+
+    .home-header-text h1 {
+        font-size: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .home-page *,
+    .home-page *::before,
+    .home-page *::after,
+    .home-picker *,
+    .home-picker *::before,
+    .home-picker *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

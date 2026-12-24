@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Plus,
     Presentation,
     Send,
     Bot,
-    User,
     Sparkles,
     BookOpen,
     FileText,
@@ -26,14 +25,33 @@ import {
     Trash2,
     X,
     Cpu,
+    ThumbsUp,
+    ThumbsDown,
+    Quote,
+    ArrowDown,
+    AlertCircle,
+    Save,
+    Lightbulb,
 } from "lucide-react";
-import { documentApi, providerApi, studyApi } from "@/api";
+import { documentApi, providerApi, skillApi, studyApi } from "@/api";
 import DocumentTypeIcon from "@/components/document-icon/DocumentTypeIcon.jsx";
 import ThinkingCard from "@/components/chat/ThinkingCard.jsx";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
+import SkillPicker from "@/components/skill-picker/SkillPicker.jsx";
+import ComposerPicker from "@/components/composer-picker/ComposerPicker.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
 import { useAsyncData } from "@/hooks/useAsyncData.js";
 import "@/features/chatbox/conversations/Conversation.css";
+import AgentRun from "@/features/chatbox/conversations/ResearchTrace.jsx";
+import RetrievedChunks, {
+    RetrievedChunksToggle,
+} from "@/features/chatbox/conversations/RetrievedChunks.jsx";
+import {
+    CompareTableModal,
+    FlashcardReviewModal,
+    QuizModal,
+} from "@/features/chatbox/conversations/StudyModals.jsx";
+import { renderAnswerHtml } from "@/features/chatbox/conversations/answerMarkdown.js";
 import { getSessionUser } from "@/lib/session";
 
 // Icon theo đúng chức năng của từng Studio tool. Key theo id (hợp đồng với BE)
@@ -50,6 +68,22 @@ const TOOL_ICONS = {
     presentation: Presentation,
     datatable: Table2,
     table: Table2,
+    compare: Table2,
+    graduation: BookOpen,
+};
+
+const toolIconOf = (tool, size = 13) => {
+    if (!tool) return null;
+    const Icon = TOOL_ICONS[tool.icon] || TOOL_ICONS[tool.id] || Sparkles;
+    return <Icon size={size} />;
+};
+
+const documentExtOf = (doc) => {
+    const raw = doc?.fileType || doc?.type || doc?.ext || "";
+    if (raw) return String(raw).toLowerCase().replace(/^\./, "");
+    const filename = doc?.filename || doc?.name || "";
+    const dot = filename.lastIndexOf(".");
+    return dot >= 0 ? filename.slice(dot + 1).toLowerCase() : "";
 };
 
 const thinkingOf = (message) =>
@@ -59,13 +93,121 @@ const SUGGESTED_PROMPTS = [
     "Tóm tắt những ý chính trong tài liệu",
     "Tạo 10 câu hỏi ôn tập từ nguồn đã chọn",
     "Giải thích khái niệm khó nhất trong tài liệu",
+    "Lập bảng so sánh các nguồn tài liệu",
 ];
+
+const SUGGESTION_ICONS = [FileText, ListChecks, Lightbulb, Layers];
+
+const AGENT_STEP_DEFS = [
+    { id: "think", label: "Suy nghĩ" },
+    { id: "retrieve", label: "Tìm tài liệu" },
+    { id: "read", label: "Đọc đoạn trích" },
+    { id: "answer", label: "Trả lời" },
+];
+
+// Interface cho backend tương lai: mỗi AgentStep nên có {id, label, status,
+// durationMs}; hiện tại thời lượng từng bước được tính từ mốc thời gian thật
+// ghi nhận ở client trong lúc chờ phản hồi đồng bộ.
+const buildLiveSteps = (trace) => {
+    const stageTimes = trace?.stageTimes || [0];
+    const active = Math.min(trace?.activeStage || 0, AGENT_STEP_DEFS.length - 1);
+    const elapsed = trace?.startedAt ? Math.round(performance.now() - trace.startedAt) : 0;
+    return AGENT_STEP_DEFS.map((def, index) => {
+        const status = index < active ? "done" : index === active ? "running" : "pending";
+        let durationMs = null;
+        if (status === "done") {
+            const begin = stageTimes[index];
+            const end = stageTimes[index + 1];
+            if (Number.isFinite(begin) && Number.isFinite(end)) durationMs = Math.max(0, end - begin);
+        } else if (status === "running") {
+            const begin = stageTimes[index];
+            if (Number.isFinite(begin)) durationMs = Math.max(0, elapsed - begin);
+        }
+        return { ...def, status, durationMs };
+    });
+};
+
+const buildFinishedSteps = (trace, totalDurationMs) => {
+    const stageTimes = trace?.stageTimes || [0];
+    return AGENT_STEP_DEFS.map((def, index) => {
+        const begin = stageTimes[index] ?? totalDurationMs;
+        const end = stageTimes[index + 1] ?? totalDurationMs;
+        return {
+            ...def,
+            status: "done",
+            durationMs: Math.max(0, end - begin),
+        };
+    });
+};
+
+const derivedDoneSteps = () =>
+    AGENT_STEP_DEFS.map((def) => ({ ...def, status: "done" }));
+
+const friendlyErrorMessage = (err) => {
+    const status = err?.status;
+    const raw = String(err?.message || "");
+    if (status === 429 || /429|rate limit|too many/i.test(raw)) {
+        return "AI đang bận vì giới hạn tần suất. Đợi vài giây rồi thử lại nhé.";
+    }
+    if (status === 502 || status === 503 || status === 504 || /502|503|504|failed to fetch|unavailable/i.test(raw)) {
+        return "Máy chủ AI chưa phản hồi. Kiểm tra kết nối hoặc thử lại.";
+    }
+    if (status === 401 || status === 403) {
+        return "Phiên đăng nhập không hợp lệ hoặc bạn không có quyền gửi câu hỏi.";
+    }
+    if (!raw) return "Không gửi được câu hỏi. Vui lòng thử lại.";
+    return `Không gửi được câu hỏi: ${raw}`;
+};
+
+const SLASH_SKILL_TRIGGER = /(?:^|\s)\/([A-Za-z0-9._-]*)$/;
+const MENTION_DOC_TRIGGER = /(?:^|\s)@([^\s@]*)$/;
+const TOOL_PICKER_TRIGGER = /(?:^|\s)\$([A-Za-z0-9._-]*)$/;
+
+const buildSuggestionsAfterSources = (sources = [], highlight = null) => {
+    const names = (sources || []).map((source) => source.name).filter(Boolean);
+    const focus = highlight || names[0] || "tài liệu đã chọn";
+    const items = [
+        `Tóm tắt những ý chính của ${focus}`,
+        `Giải thích các khái niệm quan trọng trong ${focus}`,
+        `Tạo 5 câu hỏi ôn tập từ ${focus}`,
+    ];
+    if (names.length > 1) {
+        items.push(`So sánh nội dung giữa ${names[0]} và ${names[1]}`);
+    } else {
+        items.push("Tài liệu này có những mốc nội dung quan trọng nào?");
+    }
+    return items.slice(0, 4);
+};
+
+const TRACE_STAGE_LOGS = [
+    null,
+    [
+        { tag: "Skill", text: "Đang lấy skill và ngữ cảnh hội thoại..." },
+        { tag: "Retriever", text: "Đang tìm tài liệu liên quan trong các nguồn đã chọn..." },
+    ],
+    [{ tag: "Grader", text: "Đang chấm điểm từng đoạn tài liệu để lọc nguồn phù hợp..." }],
+    [{ tag: "LLM", text: "Đang soạn câu trả lời từ ngữ cảnh đã chọn..." }],
+];
+
+const buildSuggestionsAfterAnswer = (question = "", sources = []) => {
+    const trimmed = question.trim();
+    const shortQuestion = trimmed.length > 42 ? `${trimmed.slice(0, 42)}…` : trimmed || "câu hỏi trên";
+    const sourceName = (sources || [])[0]?.name;
+    return [
+        "Giải thích chi tiết hơn ý chính vừa nêu",
+        sourceName
+            ? `Đoạn nào trong ${sourceName} hỗ trợ câu trả lời này?`
+            : "Cho ví dụ minh hoạ từ tài liệu",
+        `Tóm tắt câu trả lời về "${shortQuestion}" trong 3 gạch đầu dòng`,
+    ];
+};
 
 const Conversation = ({
     workspaceId = null,
     onLaunchTool,
     initialDocument = null,
     initialPrompt = "",
+    initialSessionId = null,
 }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
@@ -89,17 +231,138 @@ const Conversation = ({
     const [webKeyword, setWebKeyword] = useState("");
     const [modelChoices, setModelChoices] = useState([]);
     const [selectedModelValue, setSelectedModelValue] = useState("auto");
+    const [skills, setSkills] = useState([]);
+    const [skillPickerOpen, setSkillPickerOpen] = useState(false);
+    const [skillFilterSeed, setSkillFilterSeed] = useState("");
+    const [activeSkillId, setActiveSkillId] = useState(null);
+
+    // Picker "@" chọn tài liệu cho riêng câu hỏi và "$" chọn Studio tool.
+    const [docPickerOpen, setDocPickerOpen] = useState(false);
+    const [docFilterSeed, setDocFilterSeed] = useState("");
+    const [docInsertPosition, setDocInsertPosition] = useState(null);
+    const [mentionedDocs, setMentionedDocs] = useState([]);
+    const [toolPickerOpen, setToolPickerOpen] = useState(false);
+    const [toolFilterSeed, setToolFilterSeed] = useState("");
+    const [toolInsertPosition, setToolInsertPosition] = useState(null);
+    const [attachedTool, setAttachedTool] = useState(null);
+
+    // Research trace + citation/debug UI state
+    const [trace, setTrace] = useState(null);
+    const [traceByMessage, setTraceByMessage] = useState({});
+    const [focusedCitation, setFocusedCitation] = useState(null);
+    const [expandedChunks, setExpandedChunks] = useState({});
+    const [suggestions, setSuggestions] = useState([]);
+    const [promptHistory, setPromptHistory] = useState([]);
+    const [historyIndex, setHistoryIndex] = useState(null);
+
+    // Học tập: modal thẻ/quiz, bảng so sánh, tiến độ, nhập URL, chế độ gia sư.
+    const [studyModal, setStudyModal] = useState(null);
+    const [compareData, setCompareData] = useState(null);
+    const [progress, setProgress] = useState(null);
+    const [importUrl, setImportUrl] = useState("");
+    const [importingUrl, setImportingUrl] = useState(false);
+    const [tutorMode, setTutorMode] = useState(false);
+    const [chatError, setChatError] = useState(null);
+    const [pinnedToBottom, setPinnedToBottom] = useState(true);
+    const traceTimersRef = useRef([]);
+    const scrollRef = useRef(null);
+    const abortRef = useRef(null);
+    const traceRef = useRef(null);
+    const sourceRefs = useRef(new Map());
+    const historyDraftRef = useRef("");
 
     // Kéo giãn độ rộng cột
     const [leftWidth, setLeftWidth] = useState(280);
     const [rightWidth, setRightWidth] = useState(290);
     const isDraggingRef = useRef(null);
 
-    const messagesEndRef = useRef(null);
     const fileUploadRef = useRef(null);
     const composerRef = useRef(null);
+    const skillInsertPositionRef = useRef(null);
 
-    const sources = notebook?.sources || [];
+    useEffect(
+        () => () => {
+            traceTimersRef.current.forEach((timer) => clearTimeout(timer));
+            traceTimersRef.current = [];
+        },
+        [],
+    );
+
+    // Lịch sử prompt của khung chat (ArrowUp/ArrowDown), lưu theo workspace.
+    const historyStorageKey = workspaceId ? `rag:chat-prompt-history:${workspaceId}` : null;
+    useEffect(() => {
+        setHistoryIndex(null);
+        historyDraftRef.current = "";
+        if (!historyStorageKey) {
+            setPromptHistory([]);
+            return;
+        }
+        try {
+            const raw = window.localStorage.getItem(historyStorageKey);
+            const parsed = raw ? JSON.parse(raw) : [];
+            setPromptHistory(
+                Array.isArray(parsed)
+                    ? parsed.filter((item) => typeof item === "string" && item.trim())
+                    : [],
+            );
+        } catch {
+            setPromptHistory([]);
+        }
+    }, [historyStorageKey]);
+
+    const rememberPrompt = useCallback(
+        (text) => {
+            const trimmed = (text || "").trim();
+            if (!trimmed) return;
+            setPromptHistory((prev) => {
+                if (prev[prev.length - 1] === trimmed) return prev;
+                const next = [...prev, trimmed].slice(-50);
+                if (historyStorageKey) {
+                    try {
+                        window.localStorage.setItem(historyStorageKey, JSON.stringify(next));
+                    } catch {
+                        // Storage có thể bị chặn; lịch sử phiên hiện tại vẫn hoạt động.
+                    }
+                }
+                return next;
+            });
+        },
+        [historyStorageKey],
+    );
+
+    const movePromptHistory = (direction) => {
+        if (promptHistory.length === 0) return false;
+        if (direction === "up") {
+            if (historyIndex === null) {
+                historyDraftRef.current = inputText;
+            }
+            const nextIndex =
+                historyIndex === null ? promptHistory.length - 1 : Math.max(0, historyIndex - 1);
+            setHistoryIndex(nextIndex);
+            setInputText(promptHistory[nextIndex]);
+            requestAnimationFrame(() => {
+                const el = composerRef.current;
+                if (el) el.setSelectionRange(el.value.length, el.value.length);
+            });
+            return true;
+        }
+        if (historyIndex === null) return false;
+        if (historyIndex < promptHistory.length - 1) {
+            const nextIndex = historyIndex + 1;
+            setHistoryIndex(nextIndex);
+            setInputText(promptHistory[nextIndex]);
+        } else {
+            setHistoryIndex(null);
+            setInputText(historyDraftRef.current || "");
+        }
+        requestAnimationFrame(() => {
+            const el = composerRef.current;
+            if (el) el.setSelectionRange(el.value.length, el.value.length);
+        });
+        return true;
+    };
+
+    const sources = useMemo(() => notebook?.sources || [], [notebook?.sources]);
     const messages = notebook?.messages || [];
     const notes = notebook?.notes || [];
     const activeSourceCount = notebook?.activeSourceCount || 0;
@@ -164,9 +427,24 @@ const Conversation = ({
         if (data) setNotebook(data);
     }, []);
 
+    const reloadProgress = useCallback(async () => {
+        if (!workspaceId) return;
+        try {
+            const data = await studyApi.getProgress(workspaceId);
+            setProgress(data || null);
+        } catch {
+            // Tiến độ là thông tin phụ; lỗi không được chặn chat.
+        }
+    }, [workspaceId]);
+
     const { loading, reload: loadNotebook } = useAsyncData(
-        () => studyApi.getWorkspace({ ownerId: sessionUser?.id, workspaceId }),
-        [sessionUser?.id, workspaceId],
+        () =>
+            studyApi.getWorkspace({
+                ownerId: sessionUser?.id,
+                workspaceId,
+                sessionId: initialSessionId || undefined,
+            }),
+        [sessionUser?.id, workspaceId, initialSessionId],
         {
             enabled: Boolean(sessionUser?.id || workspaceId),
             onSuccess: applyNotebook,
@@ -176,6 +454,10 @@ const Conversation = ({
             },
         },
     );
+
+    useEffect(() => {
+        reloadProgress();
+    }, [reloadProgress, notebook?.sources?.length, notebook?.sessionId]);
 
     const refreshSessions = useCallback(async () => {
         if (!workspaceId) return;
@@ -209,32 +491,75 @@ const Conversation = ({
         [sessionUser?.id],
         { enabled: Boolean(sessionUser?.id) },
     );
-    const tools = (toolCatalog?.length ? toolCatalog : notebook?.tools) || [];
+    const tools = useMemo(
+        () => (toolCatalog?.length ? toolCatalog : notebook?.tools) || [],
+        [toolCatalog, notebook?.tools],
+    );
 
-    // Model AI chọn được trong khung chat: lấy từ các provider đang cấu hình;
-    // nếu chưa có provider nào thì fallback về catalog chat models để picker vẫn hiện.
+    const docPickerItems = useMemo(() => {
+        const map = new Map();
+        (sources || []).forEach((source) => {
+            const ext = documentExtOf(source);
+            map.set(source.documentId, {
+                id: source.documentId,
+                title: source.name || "Tài liệu",
+                description: source.checked
+                    ? "Đang bật trong cột Nguồn"
+                    : "Chưa bật ở cột Nguồn — vẫn hỏi riêng câu này được",
+                meta: `${(ext || "file").toUpperCase()}${
+                    source.size ? ` · ${source.size}` : ""
+                }`,
+                badge: "nguồn chat",
+                active: mentionedDocs.some((doc) => doc.documentId === source.documentId),
+                iconClass: "is-doc",
+                icon: <DocumentTypeIcon ext={ext} size={17} />,
+            });
+        });
+        (projectDocuments || []).forEach((doc) => {
+            if (map.has(doc.id)) return;
+            const ext = documentExtOf(doc);
+            map.set(doc.id, {
+                id: doc.id,
+                title: doc.title || doc.filename || "Tài liệu",
+                description: "Tài liệu trong project",
+                meta: `${(ext || "file").toUpperCase()}${
+                    doc.fileSizeFormatted || doc.size
+                        ? ` · ${doc.fileSizeFormatted || doc.size}`
+                        : ""
+                }`,
+                badge: "project",
+                active: mentionedDocs.some((item) => item.documentId === doc.id),
+                iconClass: "is-doc",
+                icon: <DocumentTypeIcon ext={ext} size={17} />,
+            });
+        });
+        return Array.from(map.values());
+    }, [sources, projectDocuments, mentionedDocs]);
+
+    const toolPickerItems = useMemo(
+        () =>
+            tools.map((tool) => ({
+                id: tool.id,
+                title: tool.label || tool.id,
+                description: tool.prompt || "Công cụ Studio",
+                meta: `$${tool.id}`,
+                badge: tool.color || "studio",
+                tone: tool.color || "blue",
+                active: attachedTool?.id === tool.id,
+                icon: toolIconOf(tool, 15),
+            })),
+        [tools, attachedTool?.id],
+    );
+
+    // Model AI chọn được trong khung chat: backend trả về toàn bộ model khả dụng
+    // (với OpenRouter là danh sách model free lấy động từ API) trong một dropdown.
     useEffect(() => {
         let cancelled = false;
         (async () => {
             try {
                 const list = await providerApi.availableModels();
-                let items = Array.isArray(list) ? list : [];
-                if (items.length === 0) {
-                    const catalog = await providerApi.catalog();
-                    const providers = Array.isArray(catalog?.providers) ? catalog.providers : [];
-                    items = providers.flatMap((entry) =>
-                        (entry.models || [])
-                            .filter((model) => model.kind === "CHAT")
-                            .map((model) => ({
-                                provider: entry.type,
-                                providerLabel: entry.label,
-                                model: model.id,
-                                label: model.label,
-                                defaultModel: model.defaultModel,
-                            })),
-                    );
-                }
                 if (cancelled) return;
+                const items = Array.isArray(list) ? list : [];
                 const options = items.map((item) => ({
                     value: `${item.provider}::${item.model}`,
                     provider: item.provider,
@@ -248,7 +573,11 @@ const Conversation = ({
                 setModelChoices(options);
                 const preferred = options.find((option) => option.defaultModel) || options[0];
                 setSelectedModelValue((prev) =>
-                    prev && prev !== "auto" ? prev : preferred ? preferred.value : "auto",
+                    prev && prev !== "auto" && options.some((option) => option.value === prev)
+                        ? prev
+                        : preferred
+                          ? preferred.value
+                          : "auto",
                 );
             } catch {
                 if (!cancelled) setModelChoices([]);
@@ -264,6 +593,188 @@ const Conversation = ({
         ...modelChoices,
     ];
     const selectedModel = modelChoices.find((option) => option.value === selectedModelValue) || null;
+
+    // Skill picker: gõ "/" trong composer để mở panel chọn skill (command palette).
+    useEffect(() => {
+        let cancelled = false;
+        skillApi
+            .listSkills()
+            .then((list) => {
+                if (!cancelled) setSkills(Array.isArray(list) ? list : []);
+            })
+            .catch(() => {
+                if (!cancelled) setSkills([]);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const closeComposerPickers = useCallback(({ focusComposer = true } = {}) => {
+        setSkillPickerOpen(false);
+        setDocPickerOpen(false);
+        setToolPickerOpen(false);
+        skillInsertPositionRef.current = null;
+        setDocInsertPosition(null);
+        setToolInsertPosition(null);
+        if (focusComposer) {
+            requestAnimationFrame(() => {
+                composerRef.current?.focus();
+            });
+        }
+    }, []);
+    const closeSkillPicker = closeComposerPickers;
+
+    const chooseSkill = (skillId) => {
+        if (!skillId) {
+            setActiveSkillId(null);
+            closeComposerPickers();
+            return;
+        }
+        const skill = skills.find((item) => item.id === skillId);
+        if (!skill) {
+            closeComposerPickers();
+            return;
+        }
+        const position = Math.max(
+            0,
+            Math.min(skillInsertPositionRef.current ?? inputText.length, inputText.length),
+        );
+        const before = inputText.slice(0, position);
+        const after = inputText.slice(position);
+        const inserted = `/${skill.id} `;
+        const nextText = `${before}${inserted}${after}`;
+        setInputText(nextText);
+        setHistoryIndex(null);
+        setActiveSkillId(skill.id);
+        closeComposerPickers();
+        const nextCaret = before.length + inserted.length;
+        requestAnimationFrame(() => {
+            composerRef.current?.focus();
+            composerRef.current?.setSelectionRange(nextCaret, nextCaret);
+        });
+    };
+
+    const removeMention = (documentId) => {
+        setMentionedDocs((prev) => prev.filter((doc) => doc.documentId !== documentId));
+    };
+
+    const chooseDocument = (documentId) => {
+        const item = docPickerItems.find((entry) => entry.id === documentId);
+        if (!item) {
+            closeComposerPickers();
+            return;
+        }
+        const sourceDoc =
+            sources.find((source) => source.documentId === documentId) ||
+            projectDocuments.find((doc) => doc.id === documentId);
+        setMentionedDocs((prev) =>
+            prev.some((doc) => doc.documentId === documentId)
+                ? prev.filter((doc) => doc.documentId !== documentId)
+                : [
+                      ...prev,
+                      {
+                          documentId,
+                          name: item.title,
+                          ext: documentExtOf(sourceDoc),
+                      },
+                  ],
+        );
+        const caret = docInsertPosition;
+        setDocPickerOpen(false);
+        setDocInsertPosition(null);
+        requestAnimationFrame(() => {
+            const el = composerRef.current;
+            el?.focus();
+            const pos = Math.min(caret ?? el?.value.length ?? 0, el?.value.length ?? 0);
+            el?.setSelectionRange(pos, pos);
+        });
+    };
+
+    const chooseTool = (toolId) => {
+        const tool = tools.find((item) => item.id === toolId);
+        const caret = toolInsertPosition;
+        setToolPickerOpen(false);
+        setToolInsertPosition(null);
+        setAttachedTool((prev) => (prev?.id === toolId ? null : tool || null));
+        requestAnimationFrame(() => {
+            const el = composerRef.current;
+            el?.focus();
+            const pos = Math.min(caret ?? el?.value.length ?? 0, el?.value.length ?? 0);
+            el?.setSelectionRange(pos, pos);
+        });
+    };
+
+    const handleComposerChange = (event) => {
+        const value = event.target.value;
+        const caret = event.target.selectionStart ?? value.length;
+        const before = value.slice(0, caret);
+
+        const docMatch = before.match(MENTION_DOC_TRIGGER);
+        if (docMatch) {
+            const full = docMatch[0];
+            const prefix = full.startsWith("@") ? "" : full[0];
+            const start = before.length - full.length;
+            const cleanedBefore = before.slice(0, start) + prefix;
+            const nextValue = cleanedBefore + value.slice(caret);
+            setInputText(nextValue);
+            setHistoryIndex(null);
+            setSkillPickerOpen(false);
+            setToolPickerOpen(false);
+            setDocInsertPosition(cleanedBefore.length);
+            setDocFilterSeed(docMatch[1] || "");
+            setDocPickerOpen(true);
+            if (activeSkillId && !nextValue.includes(`/${activeSkillId}`)) {
+                setActiveSkillId(null);
+            }
+            return;
+        }
+
+        const toolMatch = before.match(TOOL_PICKER_TRIGGER);
+        if (toolMatch) {
+            const full = toolMatch[0];
+            const prefix = full.startsWith("$") ? "" : full[0];
+            const start = before.length - full.length;
+            const cleanedBefore = before.slice(0, start) + prefix;
+            const nextValue = cleanedBefore + value.slice(caret);
+            setInputText(nextValue);
+            setHistoryIndex(null);
+            setSkillPickerOpen(false);
+            setDocPickerOpen(false);
+            setToolInsertPosition(cleanedBefore.length);
+            setToolFilterSeed(toolMatch[1] || "");
+            setToolPickerOpen(true);
+            if (activeSkillId && !nextValue.includes(`/${activeSkillId}`)) {
+                setActiveSkillId(null);
+            }
+            return;
+        }
+
+        const match = before.match(SLASH_SKILL_TRIGGER);
+        if (match) {
+            const full = match[0];
+            const prefix = full.startsWith("/") ? "" : full[0];
+            const start = before.length - full.length;
+            const cleanedBefore = before.slice(0, start) + prefix;
+            const nextValue = cleanedBefore + value.slice(caret);
+            setInputText(nextValue);
+            setHistoryIndex(null);
+            setDocPickerOpen(false);
+            setToolPickerOpen(false);
+            skillInsertPositionRef.current = cleanedBefore.length;
+            setSkillFilterSeed(match[1] || "");
+            setSkillPickerOpen(true);
+            if (activeSkillId && !nextValue.includes(`/${activeSkillId}`)) {
+                setActiveSkillId(null);
+            }
+            return;
+        }
+        setInputText(value);
+        setHistoryIndex(null);
+        if (activeSkillId && !value.includes(`/${activeSkillId}`)) {
+            setActiveSkillId(null);
+        }
+    };
 
     const attachedDocumentId = initialDocument?.id || null;
     useEffect(() => {
@@ -286,9 +797,36 @@ const Conversation = ({
         })();
     }, [attachedDocumentId, notebook?.sessionId, notebook?.sources, applyNotebook, showToast]);
 
+    const scrollToBottom = useCallback((behavior = "smooth") => {
+        const el = scrollRef.current;
+        if (!el) return;
+        el.scrollTo({ top: el.scrollHeight, behavior });
+        setPinnedToBottom(true);
+    }, []);
+
+    const handleChatScroll = () => {
+        const el = scrollRef.current;
+        if (!el) return;
+        const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+        setPinnedToBottom(distance < 72);
+    };
+
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [messages.length, sending]);
+        if (!pinnedToBottom) return;
+        const el = scrollRef.current;
+        if (!el) return;
+        el.scrollTop = el.scrollHeight;
+    }, [messages.length, sending, trace?.logs?.length, trace?.activeStage, pinnedToBottom]);
+
+    // Textarea tự giãn tối đa 6 dòng.
+    useEffect(() => {
+        const el = composerRef.current;
+        if (!el) return;
+        el.style.height = "auto";
+        const maxHeight = 6 * 24 + 18;
+        el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+        el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
+    }, [inputText]);
 
     const requireSession = () => {
         if (!notebook?.sessionId) {
@@ -352,34 +890,310 @@ const Conversation = ({
                 checked: true,
             });
             applyNotebook(data);
+            setSuggestions(buildSuggestionsAfterSources(data?.sources || sources, file.name));
             showToast(`Added ${file.name} as a source.`, "success");
         } catch (err) {
             showToast(err.message || "Unable to add the file as a source.", "error");
         }
     };
 
-    const handleSendMessage = async (event) => {
-        event?.preventDefault();
-        const text = inputText.trim();
-        if (!text) return;
-        if (!requireSession()) return;
-        if (activeSourceCount === 0) {
-            showToast("Add at least one source before asking the tutor.", "info");
-            return;
-        }
+    const clearTraceTimers = useCallback(() => {
+        traceTimersRef.current.forEach((timer) => clearTimeout(timer));
+        traceTimersRef.current = [];
+    }, []);
 
+    const startTrace = useCallback(() => {
+        clearTraceTimers();
+        const startedAt = performance.now();
+        const initialLogs = [{ tag: "Agent", text: "Đang kiểm tra thông tin câu hỏi...", ts: 0 }];
+        if (tutorMode) {
+            initialLogs.push({
+                tag: "Tutor",
+                text: "Chế độ gia sư: chuẩn bị câu hỏi gợi mở từng bước...",
+                ts: 0,
+            });
+        }
+        const initial = {
+            startedAt,
+            activeStage: 0,
+            stageTimes: [0],
+            logs: initialLogs,
+        };
+        traceRef.current = initial;
+        setTrace(initial);
+        [350, 1100, 2000].forEach((delay, index) => {
+            traceTimersRef.current.push(
+                setTimeout(() => {
+                    const prev = traceRef.current;
+                    if (!prev) return;
+                    const elapsed = Math.round(performance.now() - prev.startedAt);
+                    const additions = (TRACE_STAGE_LOGS[index + 1] || []).map((entry) => ({
+                        ...entry,
+                        ts: elapsed,
+                    }));
+                    const stageTimes = [...(prev.stageTimes || [0])];
+                    stageTimes[index + 1] = elapsed;
+                    const next = {
+                        ...prev,
+                        activeStage: Math.max(prev.activeStage, index + 1),
+                        stageTimes,
+                        logs: [...prev.logs, ...additions],
+                    };
+                    traceRef.current = next;
+                    setTrace(next);
+                }, delay),
+            );
+        });
+    }, [clearTraceTimers, tutorMode]);
+
+    const handleCitationClick = (message, index) => {
+        const citation = message?.citations?.[index];
+        if (!citation) return;
+        setFocusedCitation({ messageId: message.id, index, citation });
+        const matchingSource = sources.find(
+            (source) =>
+                source.documentId === citation.document_id || source.name === citation.file_name,
+        );
+        requestAnimationFrame(() => {
+            if (!matchingSource) return;
+            const node = sourceRefs.current.get(matchingSource.attachmentId);
+            node?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+    };
+
+    const toggleChunks = (messageId) => {
+        setExpandedChunks((prev) => ({ ...prev, [messageId]: !prev[messageId] }));
+    };
+
+    const handleFeedback = async (msg, rating) => {
+        if (!notebook?.sessionId) return;
+        const next = msg.feedback === rating ? "" : rating;
+        const applyLocal = (value) => {
+            setNotebook((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          messages: (prev.messages || []).map((item) =>
+                              item.id === msg.id ? { ...item, feedback: value || null } : item,
+                          ),
+                      }
+                    : prev,
+            );
+        };
+        applyLocal(next);
+        try {
+            const data = await studyApi.setMessageFeedback(notebook.sessionId, msg.id, next);
+            applyNotebook(data);
+            showToast(
+                next === "up"
+                    ? "Đã lưu phản hồi hữu ích."
+                    : next === "down"
+                      ? "Đã lưu phản hồi chưa tốt."
+                      : "Đã bỏ phản hồi.",
+                "success",
+            );
+        } catch (err) {
+            applyLocal(msg.feedback || "");
+            showToast(err.message || "Không thể lưu phản hồi.", "error");
+        }
+    };
+
+    const runPrompt = async (rawText, explicitDocumentIds = null) => {
+        const text = (rawText || "").trim();
+        if (!text || sending || abortRef.current) return;
+        if (!requireSession()) return;
+        const documentIds =
+            explicitDocumentIds ?? mentionedDocs.map((doc) => doc.documentId);
+
+        const startedAt = performance.now();
+        const previousIds = new Set(messages.map((item) => item.id));
+        const controller = new AbortController();
+        abortRef.current = controller;
+        rememberPrompt(text);
+        setInputText("");
+        setHistoryIndex(null);
+        historyDraftRef.current = "";
+        setMentionedDocs([]);
+        setChatError(null);
         try {
             setSending(true);
+            setSuggestions([]);
+            setFocusedCitation(null);
+            startTrace();
             const data = await studyApi.sendMessage(notebook.sessionId, text, {
                 provider: selectedModel?.provider,
                 model: selectedModel?.model,
+                tutorMode,
+                documentIds,
+                signal: controller.signal,
+            });
+            const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
+            const traceSnapshot = traceRef.current;
+            const traceLogs = traceSnapshot?.logs || [];
+            const finishedSteps = buildFinishedSteps(traceSnapshot, durationMs);
+            clearTraceTimers();
+            traceRef.current = null;
+            setTrace(null);
+            applyNotebook(data);
+            setSkillPickerOpen(false);
+            setActiveSkillId(null);
+            skillInsertPositionRef.current = null;
+
+            const nextMessages = Array.isArray(data?.messages) ? data.messages : [];
+            const newAnswer =
+                [...nextMessages]
+                    .reverse()
+                    .find((item) => item.sender === "ai" && !previousIds.has(item.id)) ||
+                [...nextMessages].reverse().find((item) => item.sender === "ai");
+            if (newAnswer) {
+                const citations = newAnswer.citations || [];
+                const finalLogs = [
+                    ...traceLogs,
+                    {
+                        tag: "Agent",
+                        text:
+                            citations.length > 0
+                                ? `Đã tìm được ${citations.length} đoạn nguồn phù hợp.`
+                                : "Không tìm thấy đoạn nguồn phù hợp.",
+                        ts: durationMs,
+                    },
+                    ...citations.slice(0, 4).map((citation, index) => ({
+                        tag: "Source",
+                        text: `[${index + 1}] ${citation.file_name || "Tài liệu"}${citation.page != null ? ` · trang ${citation.page}` : ""}`,
+                        ts: durationMs,
+                    })),
+                    {
+                        tag: "Agent",
+                        text: `Hoàn tất câu trả lời trong ${(durationMs / 1000).toFixed(1)}s.`,
+                        ts: durationMs,
+                    },
+                ];
+                setTraceByMessage((prev) => ({
+                    ...prev,
+                    [newAnswer.id]: {
+                        durationMs,
+                        chunks: citations.length,
+                        logs: finalLogs,
+                        steps: finishedSteps,
+                    },
+                }));
+            }
+            setSuggestions(buildSuggestionsAfterAnswer(text, data?.sources || sources));
+        } catch (err) {
+            clearTraceTimers();
+            traceRef.current = null;
+            setTrace(null);
+            if (err?.name === "AbortError") {
+                showToast("Đã dừng tạo câu trả lời.", "info");
+            } else {
+                setChatError({
+                    message: friendlyErrorMessage(err),
+                    retryText: text,
+                    retryDocIds: documentIds,
+                });
+            }
+        } finally {
+            abortRef.current = null;
+            setSending(false);
+        }
+    };
+
+    const handleSendMessage = async (event) => {
+        event?.preventDefault();
+        if (sending) return;
+        if (attachedTool) {
+            if (!requireSession()) return;
+            const tool = attachedTool;
+            setAttachedTool(null);
+            setInputText("");
+            setHistoryIndex(null);
+            await handleRunTool(tool);
+            return;
+        }
+        await runPrompt(
+            inputText,
+            mentionedDocs.map((doc) => doc.documentId),
+        );
+    };
+
+    const handleStop = () => {
+        abortRef.current?.abort();
+    };
+
+    const handleRegenerate = (msg) => {
+        if (sending) return;
+        const idx = messages.findIndex((item) => item.id === msg.id);
+        const previousUser = [...messages.slice(0, idx < 0 ? messages.length : idx)]
+            .reverse()
+            .find((item) => item.sender === "user");
+        if (!previousUser) {
+            showToast("Không tìm thấy câu hỏi trước đó để tạo lại.", "info");
+            return;
+        }
+        runPrompt(previousUser.text);
+    };
+
+    const handleSaveNote = async (msg) => {
+        if (!notebook?.sessionId) return;
+        const plain = String(msg.text || "")
+            .replace(/[#*`>|_-]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        const title = (plain.slice(0, 60) || "Ghi chú từ AI Tutor").trim();
+        try {
+            const data = await studyApi.addNote(sessionUser?.id, notebook.sessionId, {
+                workspaceId: notebook.workspaceId || workspaceId,
+                sessionId: notebook.sessionId,
+                title,
+                content: msg.text,
             });
             applyNotebook(data);
-            setInputText("");
+            showToast("Đã lưu câu trả lời thành ghi chú.", "success");
         } catch (err) {
-            showToast(err.message || "Unable to send the message.", "error");
+            showToast(err.message || "Không lưu được ghi chú.", "error");
+        }
+    };
+
+    const handleAnswerClick = (event, msg) => {
+        const copyButton = event.target.closest?.(".md-code-copy");
+        if (copyButton) {
+            const code = copyButton.closest(".md-codeblock")?.querySelector("code")?.textContent ?? "";
+            navigator.clipboard
+                .writeText(code)
+                .then(() => {
+                    copyButton.classList.add("is-copied");
+                    setTimeout(() => copyButton.classList.remove("is-copied"), 1400);
+                })
+                .catch(() => showToast("Không sao chép được mã.", "error"));
+            return;
+        }
+        const citationTrigger = event.target.closest?.("[data-citation]");
+        if (citationTrigger) {
+            handleCitationClick(msg, Number(citationTrigger.dataset.citation));
+        }
+    };
+
+    const handleImportUrl = async (event) => {
+        event?.preventDefault();
+        const url = importUrl.trim();
+        if (!url) return;
+        if (!requireSession()) return;
+        setImportingUrl(true);
+        try {
+            const data = await studyApi.importUrlSource(
+                notebook.sessionId,
+                url,
+                notebook.workspaceId || workspaceId,
+            );
+            applyNotebook(data);
+            setImportUrl("");
+            setSuggestions(buildSuggestionsAfterSources(data?.sources || sources));
+            showToast("Đã nhập nguồn từ URL.", "success");
+            reloadProgress();
+        } catch (err) {
+            showToast(err.message || "Không nhập được URL này.", "error");
         } finally {
-            setSending(false);
+            setImportingUrl(false);
         }
     };
 
@@ -389,6 +1203,32 @@ const Conversation = ({
             return;
         }
         if (!requireSession()) return;
+        if (tool.id === "flashcards") {
+            setStudyModal("flashcards");
+            return;
+        }
+        if (tool.id === "quiz") {
+            setStudyModal("quiz");
+            return;
+        }
+        if (tool.id === "compare") {
+            const checked = sources.filter((source) => source.checked).length;
+            if (checked < 2) {
+                showToast("Chọn ít nhất 2 nguồn tài liệu để so sánh.", "info");
+                return;
+            }
+            try {
+                setRunningTool(true);
+                const table = await studyApi.compareDocuments(notebook.sessionId);
+                setCompareData(table || null);
+                await loadNotebook();
+            } catch (err) {
+                showToast(err.message || "Không so sánh được tài liệu.", "error");
+            } finally {
+                setRunningTool(false);
+            }
+            return;
+        }
         try {
             setRunningTool(true);
             const data = await studyApi.runStudioTool(notebook.sessionId, tool.id);
@@ -440,6 +1280,10 @@ const Conversation = ({
 
     const handleSuggestion = (text) => {
         setInputText(text);
+        setHistoryIndex(null);
+        setSkillPickerOpen(false);
+        setActiveSkillId(null);
+        skillInsertPositionRef.current = null;
         composerRef.current?.focus();
     };
 
@@ -539,6 +1383,8 @@ const Conversation = ({
                 checked: true,
             });
             applyNotebook(data);
+            const added = (data?.sources || []).find((source) => source.documentId === documentId);
+            setSuggestions(buildSuggestionsAfterSources(data?.sources || sources, added?.name));
             showToast("Source added to this chat.", "success");
         } catch (err) {
             showToast(err.message || "Unable to add this source.", "error");
@@ -677,6 +1523,70 @@ const Conversation = ({
                         })}
                     </div>
 
+                    <div className="study-progress-card">
+                        <div className="study-progress-head">
+                            <span>Tiến độ học</span>
+                            <button
+                                type="button"
+                                onClick={reloadProgress}
+                                title="Tải lại tiến độ"
+                                aria-label="Tải lại tiến độ"
+                            >
+                                <RotateCcw size={11} />
+                            </button>
+                        </div>
+                        <div className="study-progress-stats">
+                            <div>
+                                <strong>
+                                    {progress ? `${progress.learnedCards}/${progress.totalCards}` : "—"}
+                                </strong>
+                                <small>thẻ đã học</small>
+                            </div>
+                            <div>
+                                <strong>{progress?.dueCards ?? "—"}</strong>
+                                <small>cần ôn</small>
+                            </div>
+                            <div>
+                                <strong>
+                                    {progress && progress.quizAttempts > 0
+                                        ? `${progress.quizAverage}%`
+                                        : "—"}
+                                </strong>
+                                <small>điểm quiz</small>
+                            </div>
+                        </div>
+                        {progress?.weakAreas?.length > 0 && (
+                            <div className="study-weak-list">
+                                {progress.weakAreas.slice(0, 2).map((area) => (
+                                    <div className="study-weak-row" key={area.documentId || area.fileName}>
+                                        <span title={area.fileName}>{area.fileName}</span>
+                                        <small>
+                                            {area.total > 0
+                                                ? `${area.accuracy}% đúng`
+                                                : `${area.flashcardLapses} lần quên`}
+                                        </small>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <div className="study-progress-actions">
+                            <button
+                                type="button"
+                                className="btn-study-mini"
+                                onClick={() => setStudyModal("flashcards")}
+                            >
+                                <Layers size={12} /> Ôn thẻ
+                            </button>
+                            <button
+                                type="button"
+                                className="btn-study-mini"
+                                onClick={() => setStudyModal("quiz")}
+                            >
+                                <ListChecks size={12} /> Kiểm tra
+                            </button>
+                        </div>
+                    </div>
+
                     <div className="saved-notes-subcontainer">
                         <div className="subcontainer-header">
                             <h4>Ghi chú đã lưu ({notes.length})</h4>
@@ -726,104 +1636,168 @@ const Conversation = ({
 
                 {/* 2. CỘT GIỮA: CHAT ARENA */}
                 <main className="studio-column center-chat-panel">
-                    <div className="chat-messages-scroll-area">
-                        <div className="notebook-overview-card">
-                            <div className="notebook-book-emblem">
-                                <BookOpen size={20} />
-                            </div>
-                            <div className="overview-headings">
-                                <h3>{notebook?.title || "Study Workspace"}</h3>
-                                <p className="overview-meta-line">
-                                    <span className="session-live-dot" aria-hidden="true" />
-                                    {activeSourceCount} nguồn đang áp dụng · Đã kết nối với
-                                    trợ lý học tập
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                className="btn-session-refresh"
-                                title="Tải lại notebook"
-                                aria-label="Tải lại notebook"
-                                onClick={handleReload}
-                            >
-                                <RotateCcw size={14} />
-                            </button>
-                        </div>
-
-                        <div className="chat-dialogue-stream" role="log" aria-live="polite">
-                            {loading && messages.length === 0 && (
-                                <div className="chat-bubble-row ai is-typing">
-                                    <div className="bubble-avatar-box">
-                                        <Bot size={15} />
-                                    </div>
-                                    <div className="bubble-body-column">
-                                        <div className="bubble-meta-info">
-                                            <strong>AI Tutor</strong>
-                                            <span>đang mở notebook…</span>
-                                        </div>
-                                        <div className="typing-bubble" aria-label="Đang mở notebook">
-                                            <span />
-                                            <span />
-                                            <span />
-                                        </div>
+                    <div
+                        className="chat-stage-scroll"
+                        ref={scrollRef}
+                        onScroll={handleChatScroll}
+                    >
+                        <div className="chat-stage-inner">
+                            <header className="chat-thread-head">
+                                <div className="chat-thread-title">
+                                    <span className="chat-thread-avatar" aria-hidden="true">
+                                        <BookOpen size={15} />
+                                    </span>
+                                    <div>
+                                        <h2>{notebook?.title || "Study Workspace"}</h2>
+                                        <p>
+                                            <span className="session-live-dot" aria-hidden="true" />
+                                            {activeSourceCount} nguồn đang áp dụng · AI Tutor
+                                        </p>
                                     </div>
                                 </div>
-                            )}
+                                <button
+                                    type="button"
+                                    className="btn-session-refresh"
+                                    title="Tải lại notebook"
+                                    aria-label="Tải lại notebook"
+                                    onClick={handleReload}
+                                >
+                                    <RotateCcw size={14} />
+                                </button>
+                            </header>
 
-                            {!loading && messages.length === 0 && (
-                                <div className="chat-empty-state">
-                                    <div className="chat-empty-emblem">
-                                        <BookOpen size={24} />
-                                    </div>
-                                    <h3>Sẵn sàng học cùng bạn</h3>
-                                    <p>
-                                        Thêm nguồn tài liệu ở cột bên phải rồi đặt câu hỏi. AI Tutor
-                                        sẽ trả lời dựa trên đúng tài liệu của bạn.
-                                    </p>
-                                    <div className="chat-empty-suggestions">
-                                        {SUGGESTED_PROMPTS.map((prompt) => (
-                                            <button
-                                                key={prompt}
-                                                type="button"
-                                                className="chat-suggestion-chip"
-                                                onClick={() => handleSuggestion(prompt)}
-                                            >
-                                                <Sparkles size={12} />
-                                                {prompt}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {messages.map((msg, index) => {
-                                const isAi = msg.sender === "ai";
-                                const isContinuation =
-                                    index > 0 && messages[index - 1].sender === msg.sender;
-                                return (
-                                    <div
-                                        key={msg.id}
-                                        className={`chat-bubble-row ${msg.sender}${isContinuation ? " is-continuation" : ""}`}
-                                    >
-                                        <div className="bubble-avatar-box">
-                                            {isAi ? <Bot size={15} /> : <User size={15} />}
+                            <div className="chat-thread-stream" role="log" aria-live="polite">
+                                {loading && messages.length === 0 && (
+                                    <article className="chat-turn ai is-running">
+                                        <div className="turn-avatar" aria-hidden="true">
+                                            <Bot size={15} />
                                         </div>
-                                        <div className="bubble-body-column">
-                                            <div className="bubble-meta-info">
-                                                {isContinuation ? (
-                                                    <span className="bubble-meta-time">
-                                                        {msg.timestamp}
-                                                    </span>
-                                                ) : (
-                                                    <>
-                                                        <strong>{isAi ? "AI Tutor" : "Bạn"}</strong>
-                                                        <span>{msg.timestamp}</span>
-                                                    </>
-                                                )}
+                                        <div className="turn-body">
+                                            <div className="turn-head">
+                                                <strong>AI Tutor</strong>
+                                                <span className="turn-pending-label">
+                                                    đang mở notebook…
+                                                </span>
                                             </div>
                                             <div
-                                                className={`bubble-text-box ${isAi ? "is-ai" : "is-user"}`}
+                                                className="typing-bubble"
+                                                aria-label="Đang mở notebook"
                                             >
+                                                <span />
+                                                <span />
+                                                <span />
+                                            </div>
+                                        </div>
+                                    </article>
+                                )}
+
+                                {!loading && messages.length === 0 && (
+                                    <section className="chat-welcome">
+                                        <div className="chat-welcome-emblem">
+                                            <BookOpen size={26} />
+                                        </div>
+                                        <h2>Xin chào! Mình có thể giúp gì cho bạn?</h2>
+                                        <p>
+                                            Hỏi trực tiếp hoặc chọn một gợi ý bên dưới — thêm
+                                            nguồn ở cột bên phải để câu trả lời bám tài liệu
+                                            của bạn.
+                                        </p>
+                                        <div className="chat-welcome-grid">
+                                            {(suggestions.length > 0
+                                                ? suggestions.slice(0, 4)
+                                                : SUGGESTED_PROMPTS
+                                            ).map((prompt, cardIndex) => {
+                                                const Icon =
+                                                    SUGGESTION_ICONS[
+                                                        cardIndex % SUGGESTION_ICONS.length
+                                                    ];
+                                                return (
+                                                    <button
+                                                        key={prompt}
+                                                        type="button"
+                                                        className="chat-welcome-card"
+                                                        onClick={() => handleSuggestion(prompt)}
+                                                    >
+                                                        <span className="chat-welcome-card-icon">
+                                                            <Icon size={16} />
+                                                        </span>
+                                                        <span>{prompt}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </section>
+                                )}
+
+                                {messages.map((msg, index) => {
+                                    const isAi = msg.sender === "ai";
+                                    const isLast = index === messages.length - 1;
+                                    if (!isAi) {
+                                        return (
+                                            <article className="chat-turn user" key={msg.id}>
+                                                <div className="turn-body">
+                                                    <time className="turn-time">
+                                                        {msg.timestamp}
+                                                    </time>
+                                                    <div className="user-bubble">
+                                                        {msg.text}
+                                                    </div>
+                                                </div>
+                                            </article>
+                                        );
+                                    }
+
+                                    const traceMeta = traceByMessage[msg.id];
+                                    const citations = msg.citations || [];
+                                    const derivedLogs = traceMeta?.logs || [
+                                        {
+                                            tag: "Agent",
+                                            text:
+                                                citations.length > 0
+                                                    ? `Đã truy xuất ${citations.length} đoạn nguồn phù hợp.`
+                                                    : "Đã trả lời câu hỏi.",
+                                        },
+                                        ...citations.slice(0, 4).map((citation, i) => ({
+                                            tag: "Source",
+                                            text: `[${i + 1}] ${citation.file_name || "Tài liệu"}${citation.page != null ? ` · trang ${citation.page}` : ""}`,
+                                        })),
+                                        {
+                                            tag: "LLM",
+                                            text: "Đã trả lời từ ngữ cảnh đã chọn.",
+                                        },
+                                    ];
+
+                                    return (
+                                        <article className="chat-turn ai" key={msg.id}>
+                                            <div className="turn-avatar" aria-hidden="true">
+                                                <Bot size={15} />
+                                            </div>
+                                            <div className="turn-body">
+                                                <div className="turn-head">
+                                                    <strong>AI Tutor</strong>
+                                                    <time className="turn-time">
+                                                        {msg.timestamp}
+                                                    </time>
+                                                </div>
+
+                                                <AgentRun
+                                                    variant="compact"
+                                                    status="done"
+                                                    steps={
+                                                        traceMeta?.steps ||
+                                                        derivedDoneSteps()
+                                                    }
+                                                    chunks={
+                                                        traceMeta
+                                                            ? traceMeta.chunks
+                                                            : citations.length
+                                                    }
+                                                    durationMs={
+                                                        traceMeta?.durationMs ?? null
+                                                    }
+                                                    logs={derivedLogs}
+                                                />
+
                                                 {thinkingOf(msg) ? (
                                                     <ThinkingCard
                                                         text={String(thinkingOf(msg))}
@@ -831,141 +1805,424 @@ const Conversation = ({
                                                         className="bubble-thinking-card"
                                                     />
                                                 ) : null}
-                                                <p>{msg.text}</p>
-                                                {msg.citations?.length > 0 && (
-                                                    <div className="message-citations">
-                                                        <div className="citations-heading">
-                                                            <FileText size={12} />
-                                                            <strong>Nguồn tham khảo</strong>
-                                                        </div>
-                                                        {msg.citations.map((citation, index) => (
-                                                            <div
-                                                                className="message-citation"
-                                                                key={`${citation.chunk_id || citation.document_id || "source"}-${index}`}
-                                                            >
-                                                                <span>
-                                                                    {citation.file_name || "Tài liệu"}
-                                                                    {citation.page != null
-                                                                        ? ` · trang ${citation.page}`
-                                                                        : ""}
-                                                                </span>
-                                                                {citation.snippet && (
-                                                                    <small>{citation.snippet}</small>
-                                                                )}
-                                                            </div>
-                                                        ))}
+
+                                                <div
+                                                    className="turn-answer md-preview"
+                                                    onClick={(event) =>
+                                                        handleAnswerClick(event, msg)
+                                                    }
+                                                    dangerouslySetInnerHTML={{
+                                                        __html: renderAnswerHtml(
+                                                            String(msg.text ?? ""),
+                                                            citations,
+                                                        ),
+                                                    }}
+                                                />
+
+                                                {citations.length > 0 && (
+                                                    <div className="message-debug-block">
+                                                        <RetrievedChunksToggle
+                                                            count={citations.length}
+                                                            expanded={Boolean(
+                                                                expandedChunks[msg.id],
+                                                            )}
+                                                            onToggle={() =>
+                                                                toggleChunks(msg.id)
+                                                            }
+                                                        />
+                                                        {expandedChunks[msg.id] && (
+                                                            <RetrievedChunks
+                                                                citations={citations}
+                                                                activeIndex={
+                                                                    focusedCitation?.messageId ===
+                                                                    msg.id
+                                                                        ? focusedCitation.index
+                                                                        : null
+                                                                }
+                                                                onSelect={(citationIndex) =>
+                                                                    handleCitationClick(
+                                                                        msg,
+                                                                        citationIndex,
+                                                                    )
+                                                                }
+                                                            />
+                                                        )}
                                                     </div>
                                                 )}
-                                            </div>
-                                            {isAi && (
-                                                <div className="message-actions">
+
+                                                <div className="turn-actions">
                                                     <button
                                                         type="button"
-                                                        className={`btn-message-action${copiedMsgId === msg.id ? " is-copied" : ""}`}
+                                                        className={`turn-action-btn${copiedMsgId === msg.id ? " is-active" : ""}`}
                                                         onClick={() =>
                                                             handleCopyText(msg.id, msg.text)
                                                         }
-                                                        aria-label="Sao chép nội dung"
+                                                        aria-label="Sao chép câu trả lời"
+                                                        title="Sao chép"
                                                     >
                                                         {copiedMsgId === msg.id ? (
-                                                            <Check size={13} />
+                                                            <Check size={15} />
                                                         ) : (
-                                                            <Copy size={13} />
+                                                            <Copy size={15} />
                                                         )}
-                                                        <span>
-                                                            {copiedMsgId === msg.id
-                                                                ? "Đã sao chép"
-                                                                : "Sao chép"}
-                                                        </span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="turn-action-btn"
+                                                        onClick={() =>
+                                                            handleRegenerate(msg)
+                                                        }
+                                                        disabled={sending}
+                                                        aria-label="Tạo lại câu trả lời"
+                                                        title="Tạo lại"
+                                                    >
+                                                        <RotateCcw size={15} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={`turn-action-btn${msg.feedback === "up" ? " is-active up" : ""}`}
+                                                        onClick={() =>
+                                                            handleFeedback(msg, "up")
+                                                        }
+                                                        aria-pressed={msg.feedback === "up"}
+                                                        aria-label="Đánh giá hữu ích"
+                                                        title="Hữu ích"
+                                                    >
+                                                        <ThumbsUp size={15} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={`turn-action-btn${msg.feedback === "down" ? " is-active down" : ""}`}
+                                                        onClick={() =>
+                                                            handleFeedback(msg, "down")
+                                                        }
+                                                        aria-pressed={msg.feedback === "down"}
+                                                        aria-label="Đánh giá chưa tốt"
+                                                        title="Chưa tốt"
+                                                    >
+                                                        <ThumbsDown size={15} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="turn-action-btn"
+                                                        onClick={() => handleSaveNote(msg)}
+                                                        aria-label="Lưu thành ghi chú"
+                                                        title="Lưu thành ghi chú"
+                                                    >
+                                                        <Save size={15} />
                                                     </button>
                                                 </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
 
-                            {sending && (
-                                <div className="chat-bubble-row ai is-typing">
-                                    <div className="bubble-avatar-box">
-                                        <Bot size={15} />
-                                    </div>
-                                    <div className="bubble-body-column">
-                                        <div className="bubble-meta-info">
-                                            <strong>AI Tutor</strong>
-                                            <span>đang soạn…</span>
+                                                {isLast && suggestions.length > 0 && (
+                                                    <div
+                                                        className="turn-followups"
+                                                        aria-label="Gợi ý câu hỏi tiếp theo"
+                                                    >
+                                                        <span className="turn-followups-label">
+                                                            <Sparkles size={12} />
+                                                            Hỏi tiếp
+                                                        </span>
+                                                        <div className="turn-followups-list">
+                                                            {suggestions
+                                                                .slice(0, 3)
+                                                                .map((prompt) => (
+                                                                    <button
+                                                                        key={prompt}
+                                                                        type="button"
+                                                                        className="turn-followup-chip"
+                                                                        onClick={() =>
+                                                                            handleSuggestion(
+                                                                                prompt,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        {prompt}
+                                                                    </button>
+                                                                ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+
+                                {sending && (
+                                    <article className="chat-turn ai is-running">
+                                        <div className="turn-avatar" aria-hidden="true">
+                                            <Bot size={15} />
                                         </div>
-                                        <div
-                                            className="typing-bubble"
-                                            aria-label="AI Tutor đang trả lời"
+                                        <div className="turn-body">
+                                            <div className="turn-head">
+                                                <strong>AI Tutor</strong>
+                                                <span className="turn-pending-label">
+                                                    đang soạn…
+                                                </span>
+                                            </div>
+                                            <AgentRun
+                                                variant="live"
+                                                status="running"
+                                                steps={buildLiveSteps(trace)}
+                                                activeStage={trace?.activeStage ?? 0}
+                                                logs={trace?.logs || []}
+                                            />
+                                            <div
+                                                className="typing-bubble"
+                                                aria-label="AI Tutor đang trả lời"
+                                            >
+                                                <span />
+                                                <span />
+                                                <span />
+                                            </div>
+                                        </div>
+                                    </article>
+                                )}
+
+                                {chatError && !sending && (
+                                    <div className="chat-error-card" role="alert">
+                                        <span className="chat-error-icon" aria-hidden="true">
+                                            <AlertCircle size={17} />
+                                        </span>
+                                        <div className="chat-error-copy">
+                                            <strong>Chưa gửi được câu hỏi</strong>
+                                            <p>{chatError.message}</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="chat-error-retry"
+                                            onClick={() =>
+                                                runPrompt(
+                                                    chatError.retryText,
+                                                    chatError.retryDocIds || [],
+                                                )
+                                            }
                                         >
-                                            <span />
-                                            <span />
-                                            <span />
-                                        </div>
+                                            <RotateCcw size={13} />
+                                            <span>Thử lại</span>
+                                        </button>
                                     </div>
-                                </div>
-                            )}
-                            <div ref={messagesEndRef} />
+                                )}
+                            </div>
                         </div>
                     </div>
 
+                    {!pinnedToBottom && (
+                        <button
+                            type="button"
+                            className="chat-scroll-bottom"
+                            onClick={() => scrollToBottom("smooth")}
+                            aria-label="Xuống cuối cuộc trò chuyện"
+                            title="Xuống cuối"
+                        >
+                            <ArrowDown size={15} />
+                        </button>
+                    )}
+
                     <div className="chat-bottom-dock">
+                        {(skillPickerOpen || docPickerOpen || toolPickerOpen) && (
+                            <div className="skill-picker-anchor">
+                                {skillPickerOpen && (
+                                    <SkillPicker
+                                        skills={skills}
+                                        initialQuery={skillFilterSeed}
+                                        activeSkillId={activeSkillId}
+                                        onPick={chooseSkill}
+                                        onClose={closeSkillPicker}
+                                    />
+                                )}
+                                {docPickerOpen && (
+                                    <ComposerPicker
+                                        items={docPickerItems}
+                                        initialQuery={docFilterSeed}
+                                        placeholder="Tìm tài liệu để hỏi riêng câu này…"
+                                        hint="TYPE TO FILTER · ↑↓ NAVIGATE · ENTER CHỌN · ESC CLOSE"
+                                        emptyText="Không có tài liệu phù hợp"
+                                        ariaLabel="Chọn tài liệu cho câu hỏi"
+                                        onPick={chooseDocument}
+                                        onClose={closeComposerPickers}
+                                    />
+                                )}
+                                {toolPickerOpen && (
+                                    <ComposerPicker
+                                        items={toolPickerItems}
+                                        initialQuery={toolFilterSeed}
+                                        placeholder="Tìm công cụ Studio…"
+                                        hint="TYPE TO FILTER · ↑↓ NAVIGATE · ENTER CHẠY · ESC CLOSE"
+                                        emptyText="Không có công cụ phù hợp"
+                                        ariaLabel="Chọn công cụ Studio"
+                                        onPick={chooseTool}
+                                        onClose={closeComposerPickers}
+                                    />
+                                )}
+                            </div>
+                        )}
                         <form className="chat-prompt-card" onSubmit={handleSendMessage}>
+                            {(mentionedDocs.length > 0 || attachedTool) && (
+                                <div
+                                    className="composer-mentions-row"
+                                    aria-label="Tài liệu và công cụ đã gắn cho câu này"
+                                >
+                                    {mentionedDocs.map((doc) => (
+                                        <span
+                                            className="composer-mention-chip is-doc"
+                                            key={doc.documentId}
+                                            title={doc.name}
+                                        >
+                                            <span className="composer-mention-icon">
+                                                <DocumentTypeIcon
+                                                    ext={doc.ext || ""}
+                                                    size={14}
+                                                />
+                                            </span>
+                                            <span>{doc.name}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    removeMention(doc.documentId)
+                                                }
+                                                aria-label={`Bỏ ${doc.name}`}
+                                                title="Bỏ tài liệu"
+                                            >
+                                                <X size={11} />
+                                            </button>
+                                        </span>
+                                    ))}
+                                    {attachedTool && (
+                                        <span
+                                            className={`composer-mention-chip is-tool tone-${attachedTool.color || "blue"}`}
+                                            title={attachedTool.label || attachedTool.id}
+                                        >
+                                            <span className="composer-mention-icon">
+                                                {toolIconOf(attachedTool, 13)}
+                                            </span>
+                                            <span>{attachedTool.label || attachedTool.id}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setAttachedTool(null)}
+                                                aria-label={`Bỏ công cụ ${attachedTool.label || attachedTool.id}`}
+                                                title="Bỏ công cụ"
+                                            >
+                                                <X size={11} />
+                                            </button>
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                             <textarea
                                 ref={composerRef}
                                 value={inputText}
-                                onChange={(e) => setInputText(e.target.value)}
+                                onChange={handleComposerChange}
+                                rows={1}
+                                onFocus={() => {
+                                    if (skillPickerOpen) {
+                                        setSkillPickerOpen(false);
+                                        skillInsertPositionRef.current = null;
+                                    }
+                                }}
                                 onKeyDown={(e) => {
+                                    if (e.nativeEvent?.isComposing) return;
                                     if (e.key === "Enter" && !e.shiftKey) {
                                         e.preventDefault();
                                         handleSendMessage();
+                                        return;
+                                    }
+                                    const target = e.target;
+                                    const caretStart =
+                                        target.selectionStart === 0 && target.selectionEnd === 0;
+                                    const caretEnd =
+                                        target.selectionStart === target.value.length &&
+                                        target.selectionEnd === target.value.length;
+                                    const noModifier =
+                                        !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
+                                    if (
+                                        e.key === "ArrowUp" &&
+                                        noModifier &&
+                                        (inputText.length === 0 ||
+                                            caretStart ||
+                                            historyIndex !== null) &&
+                                        movePromptHistory("up")
+                                    ) {
+                                        e.preventDefault();
+                                    } else if (
+                                        e.key === "ArrowDown" &&
+                                        noModifier &&
+                                        historyIndex !== null &&
+                                        caretEnd &&
+                                        movePromptHistory("down")
+                                    ) {
+                                        e.preventDefault();
                                     }
                                 }}
-                                placeholder="Đặt câu hỏi hoặc yêu cầu tạo nội dung từ tài liệu..."
-                                rows={2}
+                                placeholder="Hỏi AI Tutor… Gõ @ để chọn tài liệu, $ để chọn công cụ Studio"
                             />
                             <div className="prompt-controls-bar">
                                 <div className="prompt-controls-left">
-                                    <span className="active-sources-hint">
+                                    <span
+                                        className="active-sources-hint"
+                                        title={
+                                            activeSourceCount > 0
+                                                ? `${activeSourceCount} nguồn đang bật`
+                                                : "Chưa bật nguồn nào — chat bằng kiến thức chung"
+                                        }
+                                    >
                                         <i className="source-status-dot" aria-hidden="true" />
                                         {activeSourceCount > 0
-                                            ? `${activeSourceCount} sources active`
-                                            : "Add a source to start chatting"}
+                                            ? `${activeSourceCount} nguồn`
+                                            : "Không nguồn"}
                                     </span>
-                                    {modelChoices.length > 0 && (
-                                        <CustomSelector
-                                            className="composer-model-selector"
-                                            options={modelSelectorOptions}
-                                            value={selectedModelValue}
-                                            onChange={setSelectedModelValue}
-                                            portal
-                                            renderPrefix={() => (
-                                                <Cpu size={12} className="composer-model-icon" />
-                                            )}
-                                        />
-                                    )}
+                                    <CustomSelector
+                                        className="composer-model-selector"
+                                        options={modelSelectorOptions}
+                                        value={selectedModelValue}
+                                        onChange={setSelectedModelValue}
+                                        portal
+                                        searchable
+                                        searchPlaceholder="Tìm model..."
+                                        renderPrefix={() => (
+                                            <Cpu size={12} className="composer-model-icon" />
+                                        )}
+                                    />
+                                    <button
+                                        type="button"
+                                        className={`btn-tutor-toggle${tutorMode ? " is-active" : ""}`}
+                                        aria-pressed={tutorMode}
+                                        aria-label="Chế độ gia sư"
+                                        onClick={() => setTutorMode((prev) => !prev)}
+                                        title="Chế độ gia sư: hỏi gợi mở từng bước"
+                                    >
+                                        <Sparkles size={13} />
+                                    </button>
                                 </div>
                                 <div className="prompt-send-cluster">
-                                    <span className="composer-shortcut-hint">
-                                        <kbd>Enter</kbd> để gửi
-                                    </span>
-                                    <button
-                                        type="submit"
-                                        className="btn-submit-message"
-                                        disabled={
-                                            !inputText.trim() ||
-                                            sending ||
-                                            activeSourceCount === 0
-                                        }
-                                        aria-label="Gửi câu hỏi"
-                                    >
-                                        {sending ? (
-                                            <Loader2 size={15} className="ws-spinner" />
-                                        ) : (
+                                    {sending ? (
+                                        <button
+                                            type="button"
+                                            className="btn-submit-message is-stop"
+                                            onClick={handleStop}
+                                            aria-label="Dừng trả lời"
+                                            title="Dừng trả lời"
+                                        >
+                                            <Square size={13} fill="currentColor" />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="submit"
+                                            className="btn-submit-message"
+                                            disabled={!inputText.trim() && !attachedTool}
+                                            aria-label={
+                                                attachedTool
+                                                    ? `Chạy công cụ ${attachedTool.label || attachedTool.id}`
+                                                    : "Gửi câu hỏi"
+                                            }
+                                            title={
+                                                attachedTool
+                                                    ? `Chạy ${attachedTool.label || attachedTool.id}`
+                                                    : "Gửi (Enter)"
+                                            }
+                                        >
                                             <Send size={15} />
-                                        )}
-                                    </button>
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         </form>
@@ -1004,7 +2261,7 @@ const Conversation = ({
                     <input
                         ref={fileUploadRef}
                         type="file"
-                        accept=".pdf,.txt,.md,.markdown,.rst,.log,.json,.csv"
+                        accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.markdown,.rst,.log,.json,.csv,.png,.jpg,.jpeg,.webp,.bmp,.tiff,.mp3,.wav,.m4a,.ogg,.flac,.webm"
                         hidden
                         onChange={handleFileUpload}
                     />
@@ -1065,6 +2322,76 @@ const Conversation = ({
                         </div>
                     </div>
 
+                    <form className="url-import-card" onSubmit={handleImportUrl}>
+                        <span>Nhập từ URL / YouTube</span>
+                        <div className="url-import-row">
+                            <input
+                                type="url"
+                                placeholder="https://... hoặc link YouTube"
+                                value={importUrl}
+                                onChange={(event) => setImportUrl(event.target.value)}
+                                disabled={importingUrl}
+                            />
+                            <button
+                                type="submit"
+                                disabled={!importUrl.trim() || importingUrl || !notebook?.sessionId}
+                            >
+                                {importingUrl ? (
+                                    <Loader2 size={13} className="ws-spinner" />
+                                ) : (
+                                    <Plus size={13} />
+                                )}
+                                <span>Nhập</span>
+                            </button>
+                        </div>
+                        <small>
+                            Web lấy nội dung chính, YouTube lấy phụ đề; ảnh/PDF scan được OCR, file
+                            ghi âm được chuyển thành văn bản.
+                        </small>
+                    </form>
+
+                    {focusedCitation && (
+                        <div className="citation-inspector" role="region" aria-label="Trích dẫn đang xem">
+                            <div className="citation-inspector-head">
+                                <span className="citation-inspector-eyebrow">
+                                    <Quote size={11} />
+                                    Trích dẫn [{focusedCitation.index + 1}]
+                                </span>
+                                <button
+                                    type="button"
+                                    className="btn-close-inspector"
+                                    onClick={() => setFocusedCitation(null)}
+                                    aria-label="Đóng trích dẫn"
+                                >
+                                    <X size={12} />
+                                </button>
+                            </div>
+                            <strong className="citation-inspector-file">
+                                {focusedCitation.citation.file_name || "Tài liệu"}
+                            </strong>
+                            <div className="citation-inspector-meta">
+                                {focusedCitation.citation.page != null && (
+                                    <span className="citation-page-pill">
+                                        Trang {focusedCitation.citation.page}
+                                    </span>
+                                )}
+                                {typeof focusedCitation.citation.score === "number" && (
+                                    <span className="citation-score-pill">
+                                        điểm {focusedCitation.citation.score.toFixed(3)}
+                                    </span>
+                                )}
+                            </div>
+                            <blockquote className="citation-inspector-snippet">
+                                {focusedCitation.citation.snippet ||
+                                    "(đoạn trích không có nội dung)"}
+                            </blockquote>
+                            <p className="citation-inspector-hint">
+                                Đoạn này là nguồn cho câu trả lời [{focusedCitation.index + 1}].
+                                Nguồn tương ứng được đánh dấu bên dưới.
+                            </p>
+                        </div>
+                    )}
+
                     <div className="sources-list-block">
                         <div className="sources-selection-toolbar">
                             <button
@@ -1082,12 +2409,28 @@ const Conversation = ({
                             {sources.length === 0 ? (
                                 <p className="empty-subtext">Chưa có nguồn tài liệu nào.</p>
                             ) : (
-                                sources.map((item) => (
-                                    <div
-                                        key={item.attachmentId}
-                                        className={`source-card-item ${item.checked ? "selected" : ""}`}
-                                        onClick={() => handleToggleSource(item)}
-                                    >
+                                sources.map((item) => {
+                                    const cited =
+                                        focusedCitation &&
+                                        (focusedCitation.citation.document_id ===
+                                            item.documentId ||
+                                            focusedCitation.citation.file_name === item.name);
+                                    return (
+                                        <div
+                                            key={item.attachmentId}
+                                            ref={(node) => {
+                                                if (node) {
+                                                    sourceRefs.current.set(
+                                                        item.attachmentId,
+                                                        node,
+                                                    );
+                                                } else {
+                                                    sourceRefs.current.delete(item.attachmentId);
+                                                }
+                                            }}
+                                            className={`source-card-item ${item.checked ? "selected" : ""}${cited ? " is-cited" : ""}`}
+                                            onClick={() => handleToggleSource(item)}
+                                        >
                                         <div className="source-icon-wrap">
                                             {getFileIcon(item.type)}
                                         </div>
@@ -1118,13 +2461,34 @@ const Conversation = ({
                                         >
                                             <MoreVertical size={13} />
                                         </button>
-                                    </div>
-                                ))
+                                        </div>
+                                    );
+                                })
                             )}
                         </div>
                     </div>
                 </aside>
             </div>
+
+            <FlashcardReviewModal
+                open={studyModal === "flashcards"}
+                workspaceId={workspaceId || notebook?.workspaceId}
+                sessionId={notebook?.sessionId}
+                onClose={() => setStudyModal(null)}
+                onChanged={reloadProgress}
+            />
+            <QuizModal
+                open={studyModal === "quiz"}
+                workspaceId={workspaceId || notebook?.workspaceId}
+                sessionId={notebook?.sessionId}
+                onClose={() => setStudyModal(null)}
+                onChanged={reloadProgress}
+            />
+            <CompareTableModal
+                open={Boolean(compareData)}
+                data={compareData}
+                onClose={() => setCompareData(null)}
+            />
 
             {/* MODAL TẠO GHI CHÚ */}
             {isNoteModalOpen && (

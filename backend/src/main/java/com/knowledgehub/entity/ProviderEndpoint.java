@@ -19,7 +19,12 @@ public enum ProviderEndpoint {
             "OPENROUTER",
             "OpenRouter",
             "openrouter.ai",
-            "https://openrouter.ai/api/v1");
+            "https://openrouter.ai/api/v1"),
+    GROQ_STANDARD(
+            "GROQ",
+            "Groq",
+            "api.groq.com",
+            "https://api.groq.com/openai/v1");
 
     private final String providerType;
     private final String label;

@@ -17,10 +17,14 @@ services:
       RATE_LIMIT__ENABLED: "false"
       SECURITY__ENABLED: "true"
       SECURITY__API_KEY: ${RAG_SERVICE_API_KEY:-local-development-rag-service-key-32}
-      LLM__PROVIDER: mock
+      LLM__PROVIDER: ${LLM_PROVIDER:-openrouter}
+      LLM__MODEL: ${LLM_MODEL:-openrouter/free}
+      LLM__BASE_URL: ${LLM_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       PROVIDER_CONFIG__ENABLED: "true"
       PROVIDER_CONFIG__BASE_URL: http://host.docker.internal:8080
       PROVIDER_CONFIG__INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-local-development-rag-internal-token-32}
+      BACKEND__API_KEY: ${RAG_SERVICE_API_KEY:-local-development-rag-service-key-32}
       EMBEDDING__PROVIDER: dummy
     ports:
       - "8001:8000"

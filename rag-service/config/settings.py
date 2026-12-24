@@ -333,6 +333,7 @@ class PromptSettings(BaseModel):
     system_qa: str = """
     You are a careful AI assistant. Answer using only the supplied context. If the
     context does not include an answer, state that clearly and do not invent details.
+    Cite the context chunks you use with [1], [2] matching their numbers.
 
     <context>
     {context}
@@ -358,7 +359,7 @@ class GraphSettings(BaseModel):
     truncation_strategy: Literal["head", "tail", "middle-out"] = "tail"
     skip_rewrite_max_words: int = 8
     rewrite_cache_ttl_seconds: int = 600
-    grade_batch: bool = False
+    grade_batch: bool = True
     grade_batch_size: int = 5
 
     @field_validator("skip_rewrite_max_words", "rewrite_cache_ttl_seconds", "grade_batch_size")
@@ -443,6 +444,23 @@ class UploadSettings(BaseModel):
         return value
 
 
+class TranscriptionSettings(BaseModel):
+    """Local speech-to-text settings for audio source ingestion."""
+
+    enabled: bool = True
+    model: str = "base"
+    device: str = "cpu"
+    compute_type: str = "int8"
+    language: str | None = None
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("transcription.model cannot be empty")
+        return value.strip()
+
+
 class SkillsSettings(BaseModel):
     """Filesystem folder that holds ``<skill>/SKILL.md`` packages."""
 
@@ -463,6 +481,37 @@ class SkillsSettings(BaseModel):
     def validate_positive(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("skills limits must be positive")
+        return value
+
+
+class AgentSettings(BaseModel):
+    """Sandboxed workspace and loop limits for the project agent."""
+
+    workspace_root: str = "./data/agent_workspace"
+    max_steps: int = 8
+    max_tool_result_chars: int = 12000
+    max_read_chars: int = 64000
+    allow_write: bool = True
+
+    @field_validator("workspace_root")
+    @classmethod
+    def validate_workspace_root(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("agent.workspace_root cannot be empty")
+        return value
+
+    @field_validator("max_steps")
+    @classmethod
+    def validate_max_steps(cls, value: int) -> int:
+        if not 1 <= value <= 50:
+            raise ValueError("agent.max_steps must be between 1 and 50")
+        return value
+
+    @field_validator("max_tool_result_chars", "max_read_chars")
+    @classmethod
+    def validate_agent_limits(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("agent tool limits must be positive")
         return value
 
 
@@ -519,22 +568,37 @@ class Settings(BaseSettings):
     reranker: RerankerSettings = RerankerSettings()
     ingest: IngestSettings = IngestSettings()
     upload: UploadSettings = UploadSettings()
+    transcription: TranscriptionSettings = TranscriptionSettings()
     skills: SkillsSettings = SkillsSettings()
+    agent: AgentSettings = AgentSettings()
     backend: BackendSettings = BackendSettings()
     hf_token: SecretStr = SecretStr("")
     openrouter_api_key: SecretStr = SecretStr("")
+    groq_api_key: SecretStr = SecretStr("")
+    rag_service_api_key: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def apply_backend_api_key_fallback(self) -> Settings:
+        """Reuse the shared service token when backend.api_key is not set explicitly."""
+        if (
+            not self.backend.api_key.get_secret_value().strip()
+            and self.rag_service_api_key.get_secret_value().strip()
+        ):
+            self.backend.api_key = self.rag_service_api_key
+        return self
 
     @model_validator(mode="after")
     def apply_token_fallbacks(self) -> Settings:
         if self.llm.api_key.get_secret_value().strip():
             return self
-        candidates = (
-            (self.openrouter_api_key, self.hf_token)
-            if self.llm.provider == "openrouter"
-            else (self.hf_token, self.openrouter_api_key)
-        )
+        provider_key = {
+            "openrouter": self.openrouter_api_key,
+            "groq": self.groq_api_key,
+            "huggingface": self.hf_token,
+        }.get(self.llm.provider)
+        candidates = (provider_key, self.hf_token, self.openrouter_api_key, self.groq_api_key)
         for candidate in candidates:
-            if candidate.get_secret_value().strip():
+            if candidate is not None and candidate.get_secret_value().strip():
                 self.llm.api_key = candidate
                 break
         return self
@@ -559,7 +623,9 @@ class Settings(BaseSettings):
                 raise ValueError("dummy embeddings are not allowed in production")
             if self.llm.provider == "mock" and not self.provider_config.enabled:
                 raise ValueError("mock LLM is not allowed in production unless provider_config is enabled")
-            live_providers = {"openai", "gemini", "anthropic", "fpt", "huggingface", "openrouter"}
+            live_providers = {
+                "openai", "gemini", "anthropic", "fpt", "huggingface", "openrouter", "groq"
+            }
             if (
                 self.llm.provider in live_providers
                 and not self.llm.api_key.get_secret_value().strip()

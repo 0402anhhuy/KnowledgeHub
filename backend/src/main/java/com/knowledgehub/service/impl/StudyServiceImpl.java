@@ -16,14 +16,18 @@ import com.knowledgehub.entity.StudyTool;
 import com.knowledgehub.entity.Document;
 import com.knowledgehub.entity.DocumentStatus;
 import com.knowledgehub.entity.MessageRole;
+import com.knowledgehub.entity.StudyFlashcard;
 import com.knowledgehub.entity.StudyNote;
+import com.knowledgehub.entity.StudyQuizAttempt;
 import com.knowledgehub.entity.User;
 import com.knowledgehub.entity.Workspace;
 import com.knowledgehub.repository.ChatMessageRepository;
 import com.knowledgehub.repository.ChatSessionAttachmentRepository;
 import com.knowledgehub.repository.ChatSessionRepository;
 import com.knowledgehub.repository.DocumentRepository;
+import com.knowledgehub.repository.StudyFlashcardRepository;
 import com.knowledgehub.repository.StudyNoteRepository;
+import com.knowledgehub.repository.StudyQuizAttemptRepository;
 import com.knowledgehub.repository.StudyToolRepository;
 import com.knowledgehub.repository.UserRepository;
 import com.knowledgehub.repository.WorkspaceRepository;
@@ -39,15 +43,20 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -70,6 +79,8 @@ public class StudyServiceImpl implements StudyService {
     private final DocumentRepository documentRepository;
     private final StudyNoteRepository noteRepository;
     private final StudyToolRepository studyToolRepository;
+    private final StudyFlashcardRepository flashcardRepository;
+    private final StudyQuizAttemptRepository quizAttemptRepository;
     private final WorkspaceRepository workspaceRepository;
     private final UserRepository userRepository;
     private final RagServiceClient ragServiceClient;
@@ -226,9 +237,33 @@ public class StudyServiceImpl implements StudyService {
             throw new IllegalArgumentException("message must not exceed 2000 characters");
         }
 
+        // Không bắt buộc chọn nguồn: danh sách rỗng nghĩa là chat thường
+        // (rag-service trả lời bằng kiến thức chung, không truy xuất tài liệu).
         List<ChatSessionAttachment> sources = checkedSources(sessionId);
-        if (sources.isEmpty()) {
-            throw new IllegalArgumentException("Bật ít nhất một nguồn tài liệu trước khi gửi câu hỏi.");
+        List<UUID> requestedDocIds = request.documentIds();
+        List<String> documentIds;
+        if (requestedDocIds != null && !requestedDocIds.isEmpty()) {
+            if (session.getWorkspace() == null) {
+                throw new IllegalArgumentException("Conversation has no workspace for RAG requests");
+            }
+            workspaceAccess.requireReadAccess(
+                    ownerId, session.getWorkspace().getId(), requestedDocIds);
+            List<String> ids = new ArrayList<>();
+            for (UUID docId : requestedDocIds) {
+                Document document = documentRepository.findById(docId)
+                        .orElseThrow(() -> new ServiceEntityNotFoundException(
+                                "Document not found: " + docId));
+                if (document.getStatus() != DocumentStatus.READY) {
+                    throw new IllegalArgumentException(
+                            "Tài liệu chưa sẵn sàng để hỏi: " + document.getFilename());
+                }
+                ids.add(docId.toString());
+            }
+            documentIds = ids;
+        } else {
+            documentIds = sources.stream()
+                    .map(source -> source.getDocument().getId().toString())
+                    .toList();
         }
         List<ChatMessage> previousMessages = chatMessageRepository.findBySessionIdOrderByCreatedAtAsc(sessionId);
         List<Map<String, String>> history = previousMessages
@@ -245,10 +280,407 @@ public class StudyServiceImpl implements StudyService {
         String model = request.model() == null ? null : request.model().trim();
 
         saveMessage(session, MessageRole.USER, question);
-        RagResult result = askRag(ownerId, session, question, sources, history, provider, model);
+        RagResult result = askRag(
+                ownerId, session, question, documentIds, history, provider, model, request.isTutorMode());
         saveAssistantMessage(session, result);
 
         return toResponse(session);
+    }
+
+    @Override
+    public StudyWorkspaceResponse setMessageFeedback(
+            UUID ownerId, UUID sessionId, UUID messageId, String rating) {
+        ChatSession session = findAuthorizedSession(ownerId, sessionId);
+        ChatMessage message = chatMessageRepository.findById(messageId)
+                .orElseThrow(() -> new ServiceEntityNotFoundException(
+                        "Message not found: " + messageId));
+        if (message.getSession() == null || !sessionId.equals(message.getSession().getId())) {
+            throw new ServiceEntityNotFoundException("Message not found: " + messageId);
+        }
+        String normalized = rating == null ? "" : rating.trim().toLowerCase(Locale.ROOT);
+        if (!normalized.isEmpty() && !normalized.equals("up") && !normalized.equals("down")) {
+            throw new IllegalArgumentException("rating must be 'up', 'down' or empty");
+        }
+        message.setFeedback(normalized.isEmpty() ? null : normalized);
+        chatMessageRepository.save(message);
+        return toResponse(session);
+    }
+
+    // ------------------------------------------------------- spaced repetition
+    @Override
+    public List<Map<String, Object>> generateFlashcards(UUID ownerId, UUID sessionId) {
+        ChatSession session = findAuthorizedSession(ownerId, sessionId);
+        if (session.getWorkspace() == null) {
+            throw new IllegalArgumentException("Conversation has no workspace for RAG requests");
+        }
+        List<ChatSessionAttachment> sources = checkedSources(sessionId);
+        if (sources.isEmpty()) {
+            throw new IllegalArgumentException("Bật ít nhất một nguồn tài liệu để tạo thẻ ghi nhớ.");
+        }
+        UUID workspaceId = session.getWorkspace().getId();
+        List<String> documentIds = sources.stream()
+                .map(source -> source.getDocument().getId().toString())
+                .toList();
+        Map<String, String> filenames = new HashMap<>();
+        sources.forEach(source -> filenames.put(
+                source.getDocument().getId().toString(), source.getDocument().getFilename()));
+        RagCallContext context = RagCallContext.of(
+                ownerId,
+                session.getProject() != null ? session.getProject().getId() : null,
+                workspaceId);
+        Map<String, Object> response = ragServiceClient.generateFlashcards(
+                workspaceId.toString(), documentIds, 20, context);
+        Map<String, Object> data = objectMap(response.get("data"), "RAG study response data");
+        Object rawItems = data.get("flashcards");
+        if (!(rawItems instanceof List<?> items)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service returned invalid flashcards");
+        }
+        Set<String> existingQuestions = new HashSet<>();
+        flashcardRepository.findByWorkspaceIdAndOwnerIdOrderByDueAtAsc(workspaceId, ownerId)
+                .forEach(card -> existingQuestions.add(card.getQuestion().trim().toLowerCase(Locale.ROOT)));
+        List<StudyFlashcard> created = new ArrayList<>();
+        for (Object raw : items) {
+            Map<String, Object> item = objectMap(raw, "RAG flashcard item");
+            String question = Objects.toString(item.get("question"), "").trim();
+            String answer = Objects.toString(item.get("answer"), "").trim();
+            if (question.isEmpty() || answer.isEmpty()) continue;
+            String key = question.toLowerCase(Locale.ROOT);
+            if (!existingQuestions.add(key)) continue;
+            StudyFlashcard card = new StudyFlashcard();
+            card.setWorkspaceId(workspaceId);
+            card.setSessionId(sessionId);
+            card.setOwnerId(ownerId);
+            String documentId = Objects.toString(item.get("document_id"), "");
+            card.setDocumentId(documentId.isBlank() ? null : documentId);
+            String chunkId = Objects.toString(item.get("chunk_id"), "");
+            card.setSourceChunkId(chunkId.isBlank() ? null : chunkId);
+            card.setSourceFile(filenames.getOrDefault(documentId, "Tài liệu nguồn"));
+            card.setQuestion(question);
+            card.setAnswer(answer);
+            card.setDueAt(Instant.now());
+            created.add(flashcardRepository.save(card));
+        }
+        return created.stream().map(this::toFlashcardMap).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listFlashcards(UUID ownerId, UUID workspaceId, boolean dueOnly) {
+        workspaceAccess.requireReadAccess(ownerId, workspaceId, List.of());
+        Instant now = Instant.now();
+        return flashcardRepository.findByWorkspaceIdAndOwnerIdOrderByDueAtAsc(workspaceId, ownerId)
+                .stream()
+                .filter(card -> !dueOnly || (!card.isLearned() && !card.getDueAt().isAfter(now)))
+                .map(this::toFlashcardMap)
+                .toList();
+    }
+
+    @Override
+    public Map<String, Object> reviewFlashcard(UUID ownerId, UUID cardId, String rating) {
+        StudyFlashcard card = findOwnedFlashcard(ownerId, cardId);
+        String normalized = rating == null ? "good" : rating.trim().toLowerCase(Locale.ROOT);
+        if (!Set.of("again", "hard", "good", "easy").contains(normalized)) {
+            throw new IllegalArgumentException("rating must be again, hard, good or easy");
+        }
+        Instant now = Instant.now();
+        int repetitions = card.getRepetitions();
+        double interval = card.getIntervalDays();
+        double ease = card.getEaseFactor();
+        switch (normalized) {
+            case "again" -> {
+                repetitions = 0;
+                interval = 0;
+                ease = Math.max(1.3, ease - 0.2);
+                card.setLapses(card.getLapses() + 1);
+                card.setLearned(false);
+                card.setDueAt(now.plus(Duration.ofMinutes(10)));
+            }
+            case "hard" -> {
+                repetitions += 1;
+                interval = repetitions <= 1 ? 1.0 : Math.max(1.0, interval * 1.2);
+                ease = Math.max(1.3, ease - 0.05);
+                card.setDueAt(now.plus(Duration.ofSeconds(Math.round(interval * 86_400))));
+            }
+            case "easy" -> {
+                repetitions += 1;
+                interval = repetitions == 1 ? 2.0 : repetitions == 2 ? 5.0
+                        : Math.max(1.0, interval * ease * 1.3);
+                ease = Math.min(3.0, ease + 0.15);
+                card.setDueAt(now.plus(Duration.ofSeconds(Math.round(interval * 86_400))));
+            }
+            default -> { // good
+                repetitions += 1;
+                interval = repetitions == 1 ? 1.0 : repetitions == 2 ? 3.0
+                        : Math.max(1.0, interval * ease);
+                card.setDueAt(now.plus(Duration.ofSeconds(Math.round(interval * 86_400))));
+            }
+        }
+        card.setRepetitions(repetitions);
+        card.setIntervalDays(interval);
+        card.setEaseFactor(ease);
+        card.setLastRating(normalized);
+        card.setLastReviewedAt(now);
+        if (!"again".equals(normalized) && repetitions >= 2) {
+            card.setLearned(true);
+        }
+        flashcardRepository.save(card);
+        return toFlashcardMap(card);
+    }
+
+    @Override
+    public Map<String, Object> setFlashcardLearned(UUID ownerId, UUID cardId, boolean learned) {
+        StudyFlashcard card = findOwnedFlashcard(ownerId, cardId);
+        card.setLearned(learned);
+        if (learned) {
+            card.setDueAt(Instant.now().plus(Duration.ofDays(30)));
+        } else {
+            card.setDueAt(Instant.now());
+        }
+        flashcardRepository.save(card);
+        return toFlashcardMap(card);
+    }
+
+    @Override
+    public List<Map<String, Object>> generateQuiz(UUID ownerId, UUID sessionId) {
+        ChatSession session = findAuthorizedSession(ownerId, sessionId);
+        if (session.getWorkspace() == null) {
+            throw new IllegalArgumentException("Conversation has no workspace for RAG requests");
+        }
+        List<ChatSessionAttachment> sources = checkedSources(sessionId);
+        if (sources.isEmpty()) {
+            throw new IllegalArgumentException("Bật ít nhất một nguồn tài liệu để tạo bài kiểm tra.");
+        }
+        UUID workspaceId = session.getWorkspace().getId();
+        List<String> documentIds = sources.stream()
+                .map(source -> source.getDocument().getId().toString())
+                .toList();
+        Map<String, String> filenames = new HashMap<>();
+        sources.forEach(source -> filenames.put(
+                source.getDocument().getId().toString(), source.getDocument().getFilename()));
+        RagCallContext context = RagCallContext.of(
+                ownerId,
+                session.getProject() != null ? session.getProject().getId() : null,
+                workspaceId);
+        Map<String, Object> response = ragServiceClient.generateExam(
+                workspaceId.toString(), documentIds, 10, context);
+        Map<String, Object> data = objectMap(response.get("data"), "RAG study response data");
+        Object rawItems = data.get("questions");
+        if (!(rawItems instanceof List<?> items)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service returned invalid questions");
+        }
+        List<Map<String, Object>> questions = new ArrayList<>();
+        int index = 0;
+        for (Object raw : items) {
+            Map<String, Object> item = objectMap(raw, "RAG quiz item");
+            String question = Objects.toString(item.get("question"), "").trim();
+            if (question.isEmpty()) continue;
+            Map<String, Object> mapped = new LinkedHashMap<>();
+            mapped.put("id", "q-" + (index++));
+            mapped.put("question", question);
+            mapped.put("options", optionalMap(item.get("options")));
+            mapped.put("correctAnswer", Objects.toString(item.get("correct_answer"), ""));
+            String documentId = Objects.toString(item.get("document_id"), "");
+            mapped.put("documentId", documentId);
+            mapped.put("sourceChunkId", Objects.toString(item.get("chunk_id"), ""));
+            mapped.put("page", item.get("page"));
+            mapped.put("fileName", filenames.getOrDefault(documentId, "Tài liệu nguồn"));
+            questions.add(mapped);
+        }
+        return questions;
+    }
+
+    @Override
+    public Map<String, Object> submitQuiz(
+            UUID ownerId, UUID workspaceId, UUID sessionId, List<Map<String, Object>> items) {
+        workspaceAccess.requireReadAccess(ownerId, workspaceId, List.of());
+        List<Map<String, Object>> details = items == null ? List.of() : items;
+        int total = details.size();
+        int correct = 0;
+        for (Map<String, Object> item : details) {
+            if (Boolean.TRUE.equals(item.get("correct"))) correct += 1;
+        }
+        StudyQuizAttempt attempt = new StudyQuizAttempt();
+        attempt.setWorkspaceId(workspaceId);
+        attempt.setSessionId(sessionId);
+        attempt.setOwnerId(ownerId);
+        attempt.setTotal(total);
+        attempt.setCorrect(correct);
+        attempt.setScore(total == 0 ? 0 : Math.round((correct * 1000.0) / total) / 10.0);
+        try {
+            attempt.setDetails(objectMapper.writeValueAsString(details));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not persist quiz result", exception);
+        }
+        quizAttemptRepository.save(attempt);
+        return getProgress(ownerId, workspaceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getProgress(UUID ownerId, UUID workspaceId) {
+        workspaceAccess.requireReadAccess(ownerId, workspaceId, List.of());
+        Instant now = Instant.now();
+        List<StudyFlashcard> cards = flashcardRepository
+                .findByWorkspaceIdAndOwnerIdOrderByDueAtAsc(workspaceId, ownerId);
+        int learned = (int) cards.stream().filter(StudyFlashcard::isLearned).count();
+        int due = (int) cards.stream()
+                .filter(card -> !card.isLearned() && !card.getDueAt().isAfter(now))
+                .count();
+        double avgEase = cards.stream().mapToDouble(StudyFlashcard::getEaseFactor).average().orElse(2.5);
+
+        List<StudyQuizAttempt> attempts = quizAttemptRepository
+                .findByWorkspaceIdAndOwnerIdOrderByCreatedAtDesc(workspaceId, ownerId);
+        double quizAverage = attempts.stream().mapToDouble(StudyQuizAttempt::getScore).average().orElse(0.0);
+
+        Map<String, Map<String, Object>> weak = new LinkedHashMap<>();
+        for (StudyQuizAttempt attempt : attempts.stream().limit(10).toList()) {
+            if (attempt.getDetails() == null || attempt.getDetails().isBlank()) continue;
+            List<Map<String, Object>> details;
+            try {
+                details = objectMapper.readValue(attempt.getDetails(), CITATIONS_TYPE);
+            } catch (JsonProcessingException exception) {
+                continue;
+            }
+            for (Map<String, Object> item : details) {
+                String documentId = Objects.toString(item.get("documentId"), "");
+                if (documentId.isBlank()) continue;
+                String fileName = Objects.toString(item.get("fileName"), "Tài liệu nguồn");
+                Map<String, Object> row = weak.computeIfAbsent(documentId, key -> {
+                    Map<String, Object> created = new LinkedHashMap<>();
+                    created.put("documentId", key);
+                    created.put("fileName", fileName);
+                    created.put("missed", 0);
+                    created.put("total", 0);
+                    created.put("flashcardLapses", 0);
+                    return created;
+                });
+                row.put("total", ((Number) row.get("total")).intValue() + 1);
+                if (!Boolean.TRUE.equals(item.get("correct"))) {
+                    row.put("missed", ((Number) row.get("missed")).intValue() + 1);
+                }
+            }
+        }
+        for (StudyFlashcard card : cards) {
+            if (card.getDocumentId() == null || card.getDocumentId().isBlank() || card.getLapses() == 0) continue;
+            Map<String, Object> row = weak.computeIfAbsent(card.getDocumentId(), key -> {
+                Map<String, Object> created = new LinkedHashMap<>();
+                created.put("documentId", key);
+                created.put("fileName", card.getSourceFile() == null ? "Tài liệu nguồn" : card.getSourceFile());
+                created.put("missed", 0);
+                created.put("total", 0);
+                created.put("flashcardLapses", 0);
+                return created;
+            });
+            row.put("flashcardLapses", ((Number) row.get("flashcardLapses")).intValue() + card.getLapses());
+        }
+        List<Map<String, Object>> weakAreas = weak.values().stream()
+                .peek(row -> {
+                    int total = ((Number) row.get("total")).intValue();
+                    int missed = ((Number) row.get("missed")).intValue();
+                    double accuracy = total == 0 ? 0.0 : Math.round(((total - missed) * 1000.0) / total) / 10.0;
+                    row.put("accuracy", accuracy);
+                    row.put("weakness",
+                            (total == 0 ? 100.0 : Math.round((missed * 1000.0) / total) / 10.0)
+                                    + Math.min(50, ((Number) row.get("flashcardLapses")).intValue() * 5));
+                })
+                .sorted(Comparator.<Map<String, Object>>comparingDouble(
+                        row -> -((Number) row.get("weakness")).doubleValue()))
+                .limit(8)
+                .toList();
+
+        Map<String, Object> progress = new LinkedHashMap<>();
+        progress.put("totalCards", cards.size());
+        progress.put("learnedCards", learned);
+        progress.put("dueCards", due);
+        progress.put("averageEase", Math.round(avgEase * 100.0) / 100.0);
+        progress.put("quizAttempts", attempts.size());
+        progress.put("quizAverage", Math.round(quizAverage * 10.0) / 10.0);
+        progress.put("weakAreas", weakAreas);
+        return progress;
+    }
+
+    private StudyFlashcard findOwnedFlashcard(UUID ownerId, UUID cardId) {
+        StudyFlashcard card = flashcardRepository.findById(cardId)
+                .orElseThrow(() -> new ServiceEntityNotFoundException("Flashcard not found: " + cardId));
+        if (!ownerId.equals(card.getOwnerId())) {
+            throw new ServiceEntityNotFoundException("Flashcard not found: " + cardId);
+        }
+        return card;
+    }
+
+    private Map<String, Object> toFlashcardMap(StudyFlashcard card) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", card.getId());
+        map.put("question", card.getQuestion());
+        map.put("answer", card.getAnswer());
+        map.put("documentId", card.getDocumentId());
+        map.put("sourceChunkId", card.getSourceChunkId());
+        map.put("sourceFile", card.getSourceFile());
+        map.put("easeFactor", Math.round(card.getEaseFactor() * 100.0) / 100.0);
+        map.put("intervalDays", card.getIntervalDays());
+        map.put("repetitions", card.getRepetitions());
+        map.put("lapses", card.getLapses());
+        map.put("learned", card.isLearned());
+        map.put("dueAt", card.getDueAt() == null ? null : card.getDueAt().toString());
+        map.put("lastReviewedAt", card.getLastReviewedAt() == null ? null : card.getLastReviewedAt().toString());
+        map.put("lastRating", card.getLastRating());
+        return map;
+    }
+
+    @Override
+    public Map<String, Object> compareDocuments(UUID ownerId, UUID sessionId) {
+        ChatSession session = findAuthorizedSession(ownerId, sessionId);
+        if (session.getWorkspace() == null) {
+            throw new IllegalArgumentException("Conversation has no workspace for RAG requests");
+        }
+        List<ChatSessionAttachment> sources = checkedSources(sessionId);
+        if (sources.size() < 2) {
+            throw new IllegalArgumentException("Chọn ít nhất 2 nguồn tài liệu để so sánh.");
+        }
+        UUID workspaceId = session.getWorkspace().getId();
+        List<String> documentIds = sources.stream()
+                .map(source -> source.getDocument().getId().toString())
+                .toList();
+        RagCallContext context = RagCallContext.of(
+                ownerId,
+                session.getProject() != null ? session.getProject().getId() : null,
+                workspaceId);
+        Map<String, Object> response = ragServiceClient.compareDocuments(
+                workspaceId.toString(), documentIds, context);
+        Map<String, Object> data = objectMap(response.get("data"), "RAG compare response data");
+        Object rawColumns = data.get("columns");
+        Object rawRows = data.get("rows");
+        if (!(rawColumns instanceof List<?> columns) || !(rawRows instanceof List<?> rows)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service returned invalid comparison");
+        }
+        List<String> header = columns.stream().map(String::valueOf).toList();
+        List<List<String>> bodyRows = new ArrayList<>();
+        for (Object rawRow : rows) {
+            if (!(rawRow instanceof List<?> cells)) continue;
+            bodyRows.add(cells.stream().map(String::valueOf).toList());
+        }
+        StringBuilder markdown = new StringBuilder();
+        markdown.append("| ").append(String.join(" | ", header)).append(" |\n");
+        markdown.append("| ").append(String.join(" | ", header.stream().map(col -> "---").toList())).append(" |\n");
+        for (List<String> row : bodyRows) {
+            markdown.append("| ").append(String.join(" | ", row)).append(" |\n");
+        }
+        List<Map<String, Object>> citations = new ArrayList<>();
+        for (ChatSessionAttachment source : sources) {
+            Map<String, Object> citation = new LinkedHashMap<>();
+            citation.put("document_id", source.getDocument().getId().toString());
+            citation.put("chunk_id", null);
+            citation.put("page", null);
+            citation.put("score", 0);
+            citation.put("file_name", source.getDocument().getFilename());
+            citations.add(citation);
+        }
+        saveAssistantMessage(session, new RagResult(markdown.toString().trim(), citations, Map.of()));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("columns", header);
+        result.put("rows", bodyRows);
+        result.put("markdown", markdown.toString().trim());
+        return result;
     }
 
     @Override
@@ -288,7 +720,15 @@ public class StudyServiceImpl implements StudyService {
                     "questions",
                     selectedSources,
                     session);
-            default -> askRag(ownerId, session, tool.getPrompt(), selectedSources, List.of(), null, null);
+            default -> askRag(
+                    ownerId,
+                    session,
+                    tool.getPrompt(),
+                    documentIds,
+                    List.of(),
+                    null,
+                    null,
+                    false);
         };
         saveAssistantMessage(session, result);
         return toResponse(session);
@@ -331,16 +771,14 @@ public class StudyServiceImpl implements StudyService {
             UUID ownerId,
             ChatSession session,
             String query,
-            List<ChatSessionAttachment> sources,
+            List<String> documentIds,
             List<Map<String, String>> history,
             String provider,
-            String model) {
+            String model,
+            boolean tutorMode) {
         if (session.getWorkspace() == null) {
             throw new IllegalArgumentException("Conversation has no workspace for RAG requests");
         }
-        List<String> documentIds = sources.stream()
-                .map(source -> source.getDocument().getId().toString())
-                .toList();
         RagCallContext context = RagCallContext.of(
                 ownerId,
                 session.getProject() != null ? session.getProject().getId() : null,
@@ -353,7 +791,8 @@ public class StudyServiceImpl implements StudyService {
                 history,
                 context,
                 provider,
-                model);
+                model,
+                tutorMode);
         Map<String, Object> data = objectMap(response.get("data"), "RAG response data");
         String answer = Objects.toString(data.get("answer"), "").trim();
         if (answer.isEmpty()) {
@@ -593,7 +1032,8 @@ public class StudyServiceImpl implements StudyService {
                 assistant ? "ai" : "user",
                 message.getContent() == null ? "" : message.getContent(),
                 timestamp,
-                readCitations(message));
+                readCitations(message),
+                message.getFeedback());
     }
 
     private StudyWorkspaceResponse.Note toNote(StudyNote note) {

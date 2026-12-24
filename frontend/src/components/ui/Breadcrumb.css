@@ -1,0 +1,74 @@
+/* Breadcrumb dùng chung — có thể đặt trong bất kỳ thanh/khung nào. */
+.common-breadcrumb {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+}
+
+.common-breadcrumb-list {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.common-breadcrumb-item {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.common-breadcrumb-link,
+.common-breadcrumb-current {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 2px 4px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.common-breadcrumb-link {
+    cursor: pointer;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+
+.common-breadcrumb-link:hover {
+    background-color: var(--frame-hover-bg);
+    color: var(--text-primary);
+}
+
+.common-breadcrumb-current {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.common-breadcrumb-icon {
+    flex-shrink: 0;
+    color: var(--text-faint);
+}
+
+.common-breadcrumb-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.common-breadcrumb-sep {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    color: var(--text-faint);
+}

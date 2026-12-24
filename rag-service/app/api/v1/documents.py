@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import re
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from typing import Annotated, Any, TypeVar
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.backend_client import BackendNotFound, BackendRegistry, BackendUnavailable
 from app.core.context import request_id_context
@@ -28,6 +30,7 @@ from app.core.upload_policy import validate_upload_file
 from app.rag.ingest_service import DurableIngestQueue
 from app.rag.ingest_worker import DocumentIngestWorker
 from app.rag.loaders import SUPPORTED_EXTENSIONS
+from app.rag.source_import import SourceImportError, extract_url_source
 
 router = APIRouter(tags=["documents"], dependencies=[Depends(require_api_key)])
 
@@ -200,6 +203,95 @@ async def upload_document(
             "request_id": request_id_context.get(),
         },
     )
+
+
+class ImportUrlRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    url: str = Field(..., min_length=4, max_length=2000)
+    workspace_id: str = Field(..., alias="workspaceId", min_length=1, max_length=200)
+    course_code: str | None = Field(default=None, alias="courseCode")
+    document_id: str | None = Field(default=None, alias="documentId")
+
+
+def _safe_filename(title: str) -> str:
+    cleaned = re.sub(r"[^\w\-. ]+", " ", title, flags=re.UNICODE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    return (cleaned or "imported-source")[:80]
+
+
+@router.post("/documents/import-url")
+async def import_url_document(
+    request: Request,
+    payload: ImportUrlRequest,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> JSONResponse:
+    """Fetch a web page or YouTube transcript and index it as a markdown document."""
+    _ensure_scope(principal, payload.workspace_id)
+    settings = request.app.state.settings
+    try:
+        extracted = await asyncio.to_thread(extract_url_source, payload.url)
+    except SourceImportError as exc:
+        raise ApiError(ErrorCode.VALIDATION_ERROR, str(exc), status_code=422) from exc
+    except Exception as exc:  # noqa: BLE001 - import boundary
+        raise ApiError(
+            ErrorCode.INTERNAL_ERROR,
+            "Could not import this URL",
+            status_code=502,
+        ) from exc
+
+    document_id = payload.document_id or str(uuid.uuid4())
+    try:
+        uuid.UUID(document_id)
+    except ValueError as exc:
+        raise ApiError(ErrorCode.VALIDATION_ERROR, "documentId must be a UUID", status_code=422) from exc
+
+    title = extracted["title"]
+    safe_name = f"{_safe_filename(title)}.md"
+    markdown = f"# {title}\n\n{extracted['text']}\n"
+    content_bytes = markdown.encode("utf-8")
+    if len(content_bytes) > settings.upload.max_size_bytes:
+        content_bytes = content_bytes[: settings.upload.max_size_bytes]
+        content_bytes = content_bytes.decode("utf-8", errors="ignore").encode("utf-8")
+    checksum = hashlib.sha256(content_bytes).hexdigest()
+
+    upload_root = Path(settings.upload.directory).expanduser()
+    upload_root.mkdir(parents=True, exist_ok=True)
+    source_path = upload_root / f"{document_id}-{safe_name}"
+    registry = _registry(request)
+    try:
+        source_path.write_bytes(content_bytes)
+        await _backend(
+            request,
+            registry.register_document,
+            document_id,
+            {
+                "workspaceId": payload.workspace_id,
+                "courseCode": payload.course_code,
+                "filename": safe_name,
+                "sourcePath": str(source_path),
+                "checksum": checksum,
+                "metadata": {
+                    "content_type": "text/markdown",
+                    "source_url": extracted["source_url"],
+                    "import_kind": extracted["kind"],
+                },
+            },
+        )
+        job = await asyncio.to_thread(
+            _queue(request).enqueue_document,
+            str(source_path),
+            document_id=document_id,
+            checksum=checksum,
+            metadata={"workspace_id": payload.workspace_id, "course_code": payload.course_code},
+            deduplicate=False,
+        )
+        await _backend(request, registry.set_job_id, document_id, job.id)
+    except Exception:
+        source_path.unlink(missing_ok=True)
+        await _backend(request, registry.delete_document, document_id)
+        raise
+    return await _wait_until_ready(request, document_id, job.id)
 
 
 async def _wait_until_ready(request: Request, document_id: str, job_id: str) -> JSONResponse:

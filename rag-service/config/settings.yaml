@@ -88,7 +88,7 @@ provider_config:
 
 prompts:
   system_qa: |
-    You are a careful AI assistant. Use ONLY the supplied context; if the context does not contain the answer, say so clearly and avoid guessing.
+    You are a careful AI assistant. Use ONLY the supplied context; if the context does not contain the answer, say so clearly and avoid guessing. Cite the context chunks you use with [1], [2] matching their numbers.
 
     <context>
     {context}
@@ -109,7 +109,7 @@ graph:
   truncation_strategy: tail
   skip_rewrite_max_words: 8
   rewrite_cache_ttl_seconds: 600
-  grade_batch: false
+  grade_batch: true
   grade_batch_size: 5
 
 reranker:
@@ -126,6 +126,13 @@ skills:
   auto_max_skills: 2
   history_max_messages: 16
 
+agent:
+  workspace_root: ./data/agent_workspace
+  max_steps: 8
+  max_tool_result_chars: 12000
+  max_read_chars: 64000
+  allow_write: true
+
 ingest:
   worker_timeout_seconds: 300
   max_attempts: 3
@@ -138,6 +145,13 @@ upload:
   # 50MB — giữ khớp với spring.servlet.multipart.max-file-size của backend.
   max_size_bytes: 52428800
   directory: ./data/uploads
+
+# Speech-to-text cục bộ cho nguồn âm thanh (faster-whisper).
+transcription:
+  enabled: true
+  model: base
+  device: cpu
+  compute_type: int8
 
 # The RAG catalog (documents, chunks, ingest jobs) lives in the Spring backend.
 backend:

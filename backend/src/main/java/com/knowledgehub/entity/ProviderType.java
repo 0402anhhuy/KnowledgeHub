@@ -9,5 +9,6 @@ public enum ProviderType {
     ANTHROPIC,
     GOOGLE,
     HUGGINGFACE,
-    OPENROUTER
+    OPENROUTER,
+    GROQ
 }

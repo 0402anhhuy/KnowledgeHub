@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -21,6 +22,19 @@ public class ApiExceptionHandler {
     public ResponseEntity<Map<String, String>> handleBadRequest(RuntimeException exception) {
         return ResponseEntity.badRequest()
                 .body(Map.of("error", exception.getMessage()));
+    }
+
+    /**
+     * Giữ nguyên status code (4xx/5xx) và trả reason rõ ràng để FE hiển thị đúng lỗi
+     * thay vì "Request failed with status 400".
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleResponseStatus(ResponseStatusException exception) {
+        String reason = exception.getReason() != null && !exception.getReason().isBlank()
+                ? exception.getReason()
+                : "Yêu cầu không hợp lệ";
+        return ResponseEntity.status(exception.getStatusCode())
+                .body(Map.of("error", reason));
     }
 
     /**

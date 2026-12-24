@@ -5,7 +5,12 @@ from __future__ import annotations
 import os
 from pathlib import Path, PurePosixPath
 
-ALLOWED_EXTENSIONS = {".txt", ".md", ".markdown", ".rst", ".log", ".pdf", ".json", ".csv"}
+ALLOWED_EXTENSIONS = {
+    ".txt", ".md", ".markdown", ".rst", ".log", ".pdf", ".json", ".csv",
+    ".docx", ".xlsx", ".pptx",
+    ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff",
+    ".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm",
+}
 
 
 def validate_upload_file(

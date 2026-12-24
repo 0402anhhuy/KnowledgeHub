@@ -60,6 +60,7 @@ public record ProviderCatalogResponse(List<ProviderEntry> providers) {
             case GOOGLE -> "Google Gemini";
             case HUGGINGFACE -> "Hugging Face";
             case OPENROUTER -> "OpenRouter";
+            case GROQ -> "Groq";
         };
     }
 }

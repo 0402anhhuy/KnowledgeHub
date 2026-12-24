@@ -1,0 +1,436 @@
+/* ==========================================================================
+   Galaxy — clone từ WorkbenchWorkspace.css, dùng token của RAG_Hub
+   ========================================================================== */
+.wb-galaxy-page {
+    display: flex;
+    gap: 8px;
+    height: 100%;
+    min-height: 0;
+    width: 100%;
+}
+
+.wb-galaxy-filters {
+    width: 286px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.wb-galaxy-filters-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-faint);
+    font-size: 0.64rem;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+}
+
+.wb-galaxy-filters-head strong {
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.wb-galaxy-filters-head div {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.wb-galaxy-filters-head button {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.wb-galaxy-filters-head button:hover {
+    color: var(--text-primary);
+}
+
+.wb-galaxy-filters-head span {
+    width: 1px;
+    height: 10px;
+    background-color: var(--border);
+}
+
+.wb-galaxy-filter-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px 12px 14px;
+}
+
+.wb-galaxy-filter-group {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-faint);
+}
+
+.wb-galaxy-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.66rem;
+    color: var(--text-faint);
+}
+
+.wb-galaxy-group-head button {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wb-galaxy-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+
+.wb-galaxy-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.66rem;
+    cursor: pointer;
+}
+
+.wb-galaxy-chip b {
+    font-size: 0.6rem;
+    font-weight: 500;
+    color: var(--text-faint);
+}
+
+.wb-galaxy-chip.is-off {
+    opacity: 0.35;
+}
+
+.wb-galaxy-chip .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--accent);
+}
+
+.wb-galaxy-chip .dot.notebook {
+    background-color: #5aa9ff;
+}
+
+.wb-galaxy-chip .dot.document {
+    background-color: #a78bfa;
+}
+
+.wb-galaxy-chip .dot.chunk {
+    background-color: #ff7a59;
+}
+
+.wb-galaxy-chip .dot.edge {
+    background-color: #7c5cff;
+}
+
+.wb-galaxy-chip.filetype {
+    font-family: var(--font-mono);
+}
+
+.wb-galaxy-show-labels {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--border-faint);
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.wb-galaxy-show-labels input {
+    accent-color: var(--text-primary);
+}
+
+.wb-galaxy-search {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    margin: 10px 0;
+    padding: 0 10px;
+    border: 1px solid var(--border-faint);
+    border-radius: 8px;
+    background-color: var(--surface-sunken);
+    color: var(--text-faint);
+}
+
+.wb-galaxy-search input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    outline: none;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.74rem;
+}
+
+.wb-galaxy-folder-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.wb-galaxy-folder {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.72rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.wb-galaxy-folder span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wb-galaxy-folder b {
+    font-size: 0.64rem;
+    font-weight: 500;
+    color: var(--text-faint);
+}
+
+.wb-galaxy-folder:hover {
+    background-color: var(--surface-sunken);
+}
+
+.wb-galaxy-folder.is-active {
+    background-color: var(--surface-sunken-2);
+    color: var(--text-primary);
+}
+
+.wb-galaxy-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.wb-galaxy-topbar {
+    height: 44px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.wb-galaxy-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.wb-galaxy-icon-btn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.wb-galaxy-icon-btn:hover {
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+}
+
+.wb-galaxy-crumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--text-primary);
+}
+
+.wb-galaxy-crumb span {
+    font-weight: 600;
+}
+
+.wb-galaxy-crumb b {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+.wb-galaxy-canvas-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background-color: #050508;
+    border: 1px solid #15151d;
+    border-radius: 10px;
+}
+
+.wb-galaxy-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.wb-galaxy-label-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.wb-galaxy-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    color: #aab2c8;
+    text-shadow: 0 0 8px rgba(0, 0, 0, 0.95);
+    will-change: transform;
+}
+
+.wb-galaxy-label.is-notebook {
+    font-family: var(--font-sans);
+    font-size: 18px;
+    font-weight: 700;
+    color: #79b8ff;
+    text-shadow: 0 0 16px rgba(72, 150, 255, 0.85);
+}
+
+.wb-galaxy-label.is-document {
+    font-size: 11px;
+    color: #c3b0ff;
+}
+
+.wb-galaxy-label.is-chunk {
+    font-size: 9px;
+    color: #8f98ad;
+}
+
+.wb-galaxy-label.is-hovered {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ff7a59;
+    text-shadow: 0 0 12px rgba(255, 90, 60, 0.9);
+}
+
+.wb-galaxy-node-count {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    color: #9aa3b8;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    pointer-events: none;
+}
+
+.wb-galaxy-loading {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #9aa3b8;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    pointer-events: none;
+}
+
+.wb-galaxy-help {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 50%;
+    background-color: #f1f3f8;
+    color: #2a2f3a;
+    cursor: pointer;
+}
+
+.wb-galaxy-help:hover {
+    background-color: #ffffff;
+}
+
+.wb-galaxy-footer-legend {
+    position: absolute;
+    left: 16px;
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #8d95a8;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 500;
+    pointer-events: none;
+}
+
+.wb-galaxy-footer-legend div {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.wb-galaxy-footer-legend i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+}
+
+.wb-galaxy-footer-legend small {
+    font-size: 9px;
+    color: #5f6677;
+}

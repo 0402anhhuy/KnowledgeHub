@@ -1,0 +1,529 @@
+/* ==========================================================================
+   SidebarCloneRail — clone từ RAG_Chatbot: Menu + Search + tabs + Theme + Account.
+   ========================================================================== */
+.ui-rail {
+    --rail-accent: var(--accent);
+    --rail-accent-soft: var(--accent-soft);
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 220px;
+    height: 100%;
+    padding: 12px 10px;
+    background-color: var(--frame-bg);
+    border-right: 1px solid var(--frame-border);
+    box-sizing: border-box;
+    z-index: 20;
+    transition:
+        width 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+        padding 0.2s ease;
+}
+
+.ui-rail.is-collapsed {
+    width: 58px;
+    padding: 12px 0;
+    align-items: center;
+}
+
+/* ---- Brand / toggle ------------------------------------------------------ */
+.ui-rail-brand {
+    width: 100%;
+    margin-bottom: 8px;
+}
+
+.ui-rail-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 36px;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-tertiary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.ui-rail-toggle:hover {
+    background-color: var(--frame-hover-bg);
+    color: var(--text-primary);
+}
+
+.is-collapsed .ui-rail-toggle {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    margin: 0 auto;
+    justify-content: center;
+}
+
+/* ---- Search -------------------------------------------------------------- */
+.ui-rail-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    margin-bottom: 8px;
+    background-color: var(--frame-field-bg);
+    border: 1px solid var(--frame-border);
+    border-radius: 10px;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: all 0.12s ease;
+}
+
+.ui-rail-search:hover {
+    background-color: var(--frame-field-bg-hover);
+    color: var(--text-primary);
+}
+
+.ui-rail-search span {
+    flex: 1;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ui-rail-search kbd {
+    padding: 1px 5px;
+    border: 1px solid var(--frame-border);
+    border-radius: 2px;
+    background-color: var(--frame-key-bg);
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+}
+
+.ui-rail-search-mini {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    margin-bottom: 8px;
+    background-color: var(--frame-field-bg);
+    border: 1px solid var(--frame-border);
+    border-radius: 10px;
+    color: var(--text-muted);
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: all 0.12s ease;
+}
+
+.ui-rail-search-mini:hover {
+    background-color: var(--frame-field-bg-hover);
+    color: var(--text-primary);
+}
+
+/* ---- Navigation ---------------------------------------------------------- */
+.ui-rail-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.is-collapsed .ui-rail-nav {
+    align-items: center;
+    gap: 4px;
+}
+
+.is-collapsed .ui-rail-item-wrap {
+    align-items: center;
+}
+
+/* Cột icon thu gọn: mọi khối cùng rộng 38px và tự căn giữa rail,
+   tránh lệch do scrollbar hoặc padding khác nhau. */
+.is-collapsed .ui-rail-brand,
+.is-collapsed .ui-rail-search-mini,
+.is-collapsed .ui-rail-nav,
+.is-collapsed .ui-rail-footer {
+    width: 38px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.is-collapsed .ui-rail-brand {
+    display: flex;
+    justify-content: center;
+}
+
+.is-collapsed .ui-rail-nav {
+    scrollbar-width: none;
+}
+
+.is-collapsed .ui-rail-nav::-webkit-scrollbar {
+    display: none;
+}
+
+.ui-rail-item-wrap {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.ui-rail-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 36px;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-tertiary);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+
+.ui-rail-item:hover {
+    background-color: var(--frame-hover-bg);
+    color: var(--text-primary);
+}
+
+.ui-rail-item.active {
+    background-color: var(--frame-active-bg);
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.ui-rail-glyph {
+    flex-shrink: 0;
+}
+
+.is-collapsed .ui-rail-item {
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+}
+
+.is-collapsed .ui-rail-item .ui-rail-glyph {
+    margin: 0 auto;
+}
+
+/* ---- Footer -------------------------------------------------------------- */
+.ui-rail-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px solid var(--frame-divider);
+}
+
+.ui-rail-footer .theme-picker {
+    display: flex;
+    justify-content: flex-start;
+    width: 100%;
+}
+
+.ui-rail-footer .theme-picker-trigger.ui-rail-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    width: 100%;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.76rem;
+    font-weight: 400;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.ui-rail-footer .theme-picker-trigger.ui-rail-footer-row:hover,
+.ui-rail-footer .theme-picker-trigger.ui-rail-footer-row.open {
+    background-color: var(--frame-hover-bg);
+    color: var(--text-primary);
+}
+
+.ui-rail-profile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 4px;
+    padding: 6px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+    box-sizing: border-box;
+    text-align: left;
+}
+
+.ui-rail-profile:hover,
+.ui-rail-profile.open {
+    background-color: var(--frame-hover-bg);
+}
+
+.ui-rail-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background-color: var(--border);
+    color: var(--text-tertiary);
+    font-size: 0.68rem;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.ui-rail-user {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.ui-rail-user strong {
+    font-size: 0.76rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ui-rail-user small {
+    font-size: 0.65rem;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.is-collapsed .ui-rail-footer .theme-picker-trigger.ui-rail-footer-row {
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+}
+
+.is-collapsed .ui-rail-profile {
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+}
+
+.is-collapsed .ui-rail-footer {
+    align-items: center;
+}
+
+.is-collapsed .ui-rail-footer .theme-picker {
+    justify-content: center;
+}
+
+/* ---- Account popover ----------------------------------------------------- */
+.ui-account-popover {
+    position: absolute;
+    left: calc(100% + 10px);
+    bottom: 58px;
+    width: 288px;
+    max-height: calc(100vh - 96px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow:
+        0 0 0 1px rgba(var(--shadow-rgb), 0.04),
+        0 18px 48px -10px rgba(var(--shadow-rgb), 0.32);
+    color: var(--text-secondary);
+    z-index: 60;
+    animation: ui-account-in 0.14s ease-out;
+}
+
+@keyframes ui-account-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.ui-account-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 14px 12px;
+}
+
+.ui-account-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background-color: var(--border);
+    color: var(--text-tertiary);
+    font-size: 0.72rem;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.ui-account-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.ui-account-identity strong {
+    color: var(--text-primary);
+    font-size: 0.82rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ui-account-identity small {
+    color: var(--text-faint);
+    font-size: 0.7rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ui-account-role {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.62rem;
+    font-style: normal;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ui-account-menu {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 6px;
+    border-top: 1px solid var(--border);
+}
+
+.ui-account-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+
+.ui-account-item:hover {
+    background-color: var(--frame-hover-bg);
+    color: var(--text-primary);
+}
+
+.ui-account-footer {
+    padding: 4px 6px;
+    border-top: 1px solid var(--border);
+}
+
+.ui-account-logout {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--danger);
+    font-size: 0.78rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.ui-account-logout:hover {
+    background-color: var(--danger-soft);
+}
+
+.ui-account-version {
+    padding: 8px 14px 10px;
+    border-top: 1px solid var(--border);
+    color: var(--text-faint);
+    font-size: 0.66rem;
+    letter-spacing: 0.02em;
+}
+
+/* ---- Layout: sidebar + vùng nội dung ------------------------------------- */
+.sc-layout {
+    display: flex;
+    width: 100vw;
+    height: 100dvh;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+}
+
+.sc-main {
+    flex: 1;
+    min-width: 0;
+    height: 100dvh;
+    padding: 10px;
+    box-sizing: border-box;
+    overflow: hidden;
+    background-color: var(--bg-page);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-rail,
+    .ui-account-popover {
+        animation: none;
+        transition: none;
+    }
+}

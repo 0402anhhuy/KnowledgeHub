@@ -38,9 +38,11 @@ function App() {
                 <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
                 <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
 
-                {/* Hai màn hình duy nhất của app: Chat và Sources. */}
+                {/* Sidebar + các màn hình: Home, Chat, Sources và Galaxy tài liệu. */}
                 <Route path="/" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
+                <Route path="/chat" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
                 <Route path="/sources" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
+                <Route path="/galaxy" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
 
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

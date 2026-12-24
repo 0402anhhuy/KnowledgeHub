@@ -24,6 +24,12 @@ export const documentApi = {
         });
     },
 
+    importUrl: (url, workspaceId, courseCode = "GEN") =>
+        request("/documents/import-url", {
+            method: "POST",
+            body: JSON.stringify({ url, workspaceId, courseCode }),
+        }),
+
     create: (workspaceId, documentData) =>
         request(`/documents?workspaceId=${workspaceId}`, {
             method: "POST",

@@ -72,24 +72,44 @@ def create_chat_model(
             "No project or user provider is configured for this request",
         )
 
+    env_provider = settings.llm.provider
     env_model = settings.llm.model
     if env_model == "mock-model":
         env_model = None
-    env_model = _resolve_model_name(settings.llm.provider, env_model)
+    env_api_key = settings.llm.api_key.get_secret_value()
+    env_base_url = settings.llm.base_url
+
+    requested_provider = (provider or "").strip().lower()
+    if requested_provider and requested_provider != env_provider:
+        provider_key = {
+            "openrouter": settings.openrouter_api_key,
+            "groq": settings.groq_api_key,
+            "huggingface": settings.hf_token,
+        }.get(requested_provider)
+        provider_key_value = provider_key.get_secret_value().strip() if provider_key else ""
+        if provider_key_value:
+            env_provider = requested_provider
+            env_api_key = provider_key_value
+            env_base_url = None
+            env_model = model
+    elif requested_provider and model:
+        env_model = model
+
+    env_model = _resolve_model_name(env_provider, env_model)
     chat_model = LLMFactory.create(
-        settings.llm.provider,
+        env_provider,
         model_name=env_model,
         temperature=settings.llm.temperature,
         max_tokens=settings.llm.max_tokens,
         timeout=settings.llm.request_timeout,
         max_retries=settings.llm.max_retries,
         retry_backoff_ms=settings.llm.retry_backoff_ms,
-        api_key=settings.llm.api_key.get_secret_value(),
-        base_url=settings.llm.base_url,
+        api_key=env_api_key,
+        base_url=env_base_url,
     )
     return ChatModelResolution(
         model=chat_model,
-        provider=settings.llm.provider,
+        provider=env_provider,
         model_name=chat_model.model_name,
         resolved=False,
     )

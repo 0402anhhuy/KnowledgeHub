@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +50,7 @@ public class ProviderCredentialResolverImpl implements ProviderCredentialResolve
     private final String platformApiKey;
     private final String platformEndpointCode;
     private final String platformModel;
+    private final Map<ProviderType, String> providerEnvKeys;
 
     public ProviderCredentialResolverImpl(
             ProjectLlmCredentialRepository projectCredentialRepository,
@@ -58,7 +60,10 @@ public class ProviderCredentialResolverImpl implements ProviderCredentialResolve
             @Value("${app.platform.provider:}") String platformProvider,
             @Value("${app.platform.api-key:}") String platformApiKey,
             @Value("${app.platform.endpoint-code:}") String platformEndpointCode,
-            @Value("${app.platform.model:}") String platformModel) {
+            @Value("${app.platform.model:}") String platformModel,
+            @Value("${OPENROUTER_API_KEY:}") String openrouterApiKey,
+            @Value("${GROQ_API_KEY:}") String groqApiKey,
+            @Value("${HF_TOKEN:}") String hfToken) {
         this.projectCredentialRepository = projectCredentialRepository;
         this.userProviderRepository = userProviderRepository;
         this.projectSettingRepository = projectSettingRepository;
@@ -67,6 +72,31 @@ public class ProviderCredentialResolverImpl implements ProviderCredentialResolve
         this.platformApiKey = platformApiKey;
         this.platformEndpointCode = platformEndpointCode;
         this.platformModel = platformModel;
+        this.providerEnvKeys = new EnumMap<>(ProviderType.class);
+        putEnvKey(ProviderType.OPENROUTER, openrouterApiKey);
+        putEnvKey(ProviderType.GROQ, groqApiKey);
+        putEnvKey(ProviderType.HUGGINGFACE, hfToken);
+    }
+
+    private void putEnvKey(ProviderType provider, String value) {
+        if (value != null && !value.isBlank()) {
+            providerEnvKeys.put(provider, value.trim());
+        }
+    }
+
+    /**
+     * Key của platform: ưu tiên PLATFORM_API_KEY; nếu trống thì lấy đúng biến
+     * môi trường của provider đang chọn (OPENROUTER_API_KEY / GROQ_API_KEY /
+     * HF_TOKEN) để nhiều key cùng tồn tại trong .env không đè nhầm nhau.
+     */
+    private String platformKey() {
+        if (platformApiKey != null && !platformApiKey.isBlank()) {
+            return platformApiKey;
+        }
+        if (platformProvider == null) {
+            return "";
+        }
+        return providerEnvKeys.getOrDefault(platformProvider, "");
     }
 
     @Override
@@ -106,9 +136,12 @@ public class ProviderCredentialResolverImpl implements ProviderCredentialResolve
             userProviderRepository.findByUserIdOrderByProviderTypeAsc(userId)
                     .forEach(provider -> providers.add(provider.getProviderType()));
         }
-        if (platformProvider != null && platformApiKey != null && !platformApiKey.isBlank()) {
+        if (platformProvider != null && !platformKey().isBlank()) {
             providers.add(platformProvider);
         }
+        // Key lẻ trong .env (OPENROUTER_API_KEY / GROQ_API_KEY / HF_TOKEN) cũng
+        // là credential dùng được, kể cả khi chưa khai báo PLATFORM_PROVIDER.
+        providers.addAll(providerEnvKeys.keySet());
         return List.copyOf(providers);
     }
 
@@ -122,12 +155,43 @@ public class ProviderCredentialResolverImpl implements ProviderCredentialResolve
         });
     }
 
-    private ResolvedProviderResponse doResolve(
-            UUID projectId,
-            UUID userId,
-            String purpose,
-            ProviderType requestedProvider,
-            String requestedModel) {
+    @Override
+    public ResolvedProviderResponse resolveForModelDiscovery(
+            UUID projectId, UUID userId, ProviderType provider) {
+        if (provider == null) {
+            throw new IllegalArgumentException("provider is required");
+        }
+        CacheKey key = new CacheKey(projectId, userId, "models", provider.name(), "");
+        CachedValue cached = cache.get(key);
+        if (cached != null && cached.expiresAt().isAfter(Instant.now())) {
+            return cached.value();
+        }
+        Credential selected = collectCredentials(projectId, userId).stream()
+                .filter(candidate -> candidate.provider() == provider)
+                .findFirst()
+                .orElseThrow(() -> new ServiceEntityNotFoundException(
+                        "LLM provider is not configured: " + provider));
+        ProviderEndpoint endpoint = endpoint(provider, selected.endpointCode());
+        if (endpoint == null) {
+            throw new IllegalStateException("Provider " + provider + " has no configured endpoint");
+        }
+        if (selected.apiKey() == null || selected.apiKey().isBlank()) {
+            throw new IllegalStateException("Provider credential has no API key");
+        }
+        ResolvedProviderResponse response = new ResolvedProviderResponse(
+                provider,
+                label(provider),
+                endpoint.name(),
+                endpoint.getBaseUrl(),
+                selected.model(),
+                selected.apiKey(),
+                "models",
+                List.of("models"));
+        cache.put(key, new CachedValue(response, Instant.now().plus(cacheTtl)));
+        return response;
+    }
+
+    private List<Credential> collectCredentials(UUID projectId, UUID userId) {
         List<Credential> credentials = new ArrayList<>();
         if (projectId != null) {
             for (ProjectLlmCredential credential
@@ -149,10 +213,31 @@ public class ProviderCredentialResolverImpl implements ProviderCredentialResolve
                         provider.getApiKey()));
             }
         }
-        if (platformProvider != null && platformApiKey != null && !platformApiKey.isBlank()) {
+        String envPlatformKey = platformKey();
+        boolean platformAdded = false;
+        if (platformProvider != null && !envPlatformKey.isBlank()) {
             credentials.add(new Credential(
-                    platformProvider, platformEndpointCode, platformModel, platformApiKey));
+                    platformProvider, platformEndpointCode, platformModel, envPlatformKey));
+            platformAdded = true;
         }
+        // Cho phép nhiều provider cùng tồn tại trong .env: provider nào có key
+        // riêng thì cũng trở thành lựa chọn hợp lệ (sau platformProvider).
+        for (Map.Entry<ProviderType, String> entry : providerEnvKeys.entrySet()) {
+            if (platformAdded && entry.getKey() == platformProvider) {
+                continue;
+            }
+            credentials.add(new Credential(entry.getKey(), null, null, entry.getValue()));
+        }
+        return credentials;
+    }
+
+    private ResolvedProviderResponse doResolve(
+            UUID projectId,
+            UUID userId,
+            String purpose,
+            ProviderType requestedProvider,
+            String requestedModel) {
+        List<Credential> credentials = collectCredentials(projectId, userId);
 
         Credential selected = null;
         if (requestedProvider != null) {
@@ -264,6 +349,7 @@ public class ProviderCredentialResolverImpl implements ProviderCredentialResolve
             case GOOGLE -> "Google Gemini";
             case HUGGINGFACE -> "Hugging Face";
             case OPENROUTER -> "OpenRouter";
+            case GROQ -> "Groq";
         };
     }
 

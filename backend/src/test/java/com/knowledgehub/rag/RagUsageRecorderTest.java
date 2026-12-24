@@ -81,6 +81,23 @@ class RagUsageRecorderTest {
     }
 
     @Test
+    void recordsGroqUsage() {
+        AnalyticsService analytics = mock(AnalyticsService.class);
+        UUID projectId = UUID.randomUUID();
+        Map<String, Object> response = Map.of("usage", Map.of(
+                "provider", "groq",
+                "model", "llama-3.3-70b-versatile",
+                "prompt_tokens", 9,
+                "completion_tokens", 4));
+
+        new RagUsageRecorder(analytics).record(projectId, null, response);
+
+        ArgumentCaptor<UsageEventRequest> captor = ArgumentCaptor.forClass(UsageEventRequest.class);
+        verify(analytics).recordUsage(eq(projectId), captor.capture());
+        assertEquals(ProviderType.GROQ, captor.getValue().provider());
+    }
+
+    @Test
     void skipsUnknownProviderWithoutCallingAnalytics() {
         AnalyticsService analytics = mock(AnalyticsService.class);
         new RagUsageRecorder(analytics).record(

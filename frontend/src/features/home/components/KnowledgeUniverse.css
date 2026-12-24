@@ -1,0 +1,30 @@
+/* Nền "Vũ trụ tri thức" nằm sau nội dung Hỏi nhanh, không chặn tương tác. */
+.knowledge-universe {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    background-color: var(--ask-frame-bg, #050908);
+    pointer-events: none;
+}
+
+.ku-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+}
+
+/* Nền tĩnh khi không có WebGL / chưa tải xong / three gặp lỗi. */
+.ku-fallback {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(
+            circle at 50% 58%,
+            var(--ask-glow, rgba(110, 231, 183, 0.28)) 0%,
+            rgba(5, 9, 8, 0) 58%
+        ),
+        var(--ask-frame-bg, #050908);
+}

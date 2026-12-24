@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Chatbox shell — topbar + màn hình Chat / Sources.
+   Chatbox shell — sidebar (Chat / Sources / Galaxy) + vùng nội dung.
    Hai màn hình copy từ Academy Hub nên tự quản chiều cao bên trong;
    shell chỉ cần dành đúng phần viewport còn lại.
    ========================================================================== */
@@ -15,6 +15,7 @@
 }
 
 .chatbox-topbar {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -24,6 +25,17 @@
     padding: 0 16px;
     background-color: var(--frame-bg);
     border-bottom: 1px solid var(--frame-divider);
+    box-sizing: border-box;
+    overflow: hidden;
+    --snow-rgb: 148, 163, 184;
+}
+
+[data-theme="dark"] .chatbox-topbar {
+    --snow-rgb: 255, 255, 255;
+}
+
+[data-theme="pink"] .chatbox-topbar {
+    --snow-rgb: 244, 114, 182;
 }
 
 .chatbox-brand {
@@ -31,6 +43,38 @@
     align-items: center;
     gap: 10px;
     min-width: 0;
+    text-decoration: none;
+}
+
+.chatbox-topbar-left {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.chatbox-mobile-menu {
+    display: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.chatbox-mobile-menu:hover {
+    background-color: var(--surface-sunken);
+    color: var(--text-primary);
+}
+
+.chatbox-mobile-menu:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .chatbox-brand-copy {
@@ -46,57 +90,28 @@
     color: var(--text-primary);
 }
 
-.chatbox-brand-copy small {
-    font-size: 0.7rem;
-    color: var(--text-muted);
+/* Breadcrumb nằm ngay dưới navbar. */
+.chatbox-breadcrumb {
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--frame-divider);
+    background-color: var(--bg-page);
+    box-sizing: border-box;
+}
+
+/* Sidebar + vùng nội dung bên dưới breadcrumb. */
+.chatbox-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.chatbox-nav {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px;
-    border-radius: 10px;
-    background-color: var(--surface-sunken-2);
-}
-
-.chatbox-nav button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 0.78rem;
-    font-weight: 500;
-    font-family: inherit;
-    cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.chatbox-nav button:hover {
-    color: var(--text-primary);
-}
-
-.chatbox-nav button.is-active {
-    background-color: var(--surface-card);
-    color: var(--text-primary);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-}
-
-.chatbox-topbar-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
 }
 
 .chatbox-main {
     flex: 1;
+    min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -109,6 +124,11 @@
 .chatbox-main > .documents-tab-bounds {
     height: 100%;
     max-height: 100%;
+    min-height: 0;
+}
+
+.chatbox-main > .wb-galaxy-page {
+    flex: 1;
     min-height: 0;
 }
 
@@ -136,4 +156,48 @@
     font-family: inherit;
     font-size: 0.78rem;
     cursor: pointer;
+}
+
+/* ------------------------------------------------------- Mobile (<768px):
+   sidebar thành drawer trượt từ trái, có nút mở trên topbar + backdrop. */
+@media (max-width: 767px) {
+    .chatbox-mobile-menu {
+        display: inline-grid;
+    }
+
+    .chatbox-main {
+        padding: 12px 12px 14px;
+    }
+
+    .ui-rail {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        height: 100dvh;
+        z-index: 80;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+        box-shadow: 0 18px 48px -10px rgba(var(--shadow-rgb), 0.32);
+    }
+
+    .ui-rail.is-mobile-open {
+        transform: translateX(0);
+    }
+
+    .chatbox-nav-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 75;
+        border: none;
+        padding: 0;
+        background-color: var(--scrim);
+        cursor: pointer;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-rail {
+        transition: none;
+    }
 }

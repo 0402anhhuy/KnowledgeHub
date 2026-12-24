@@ -132,6 +132,14 @@ def _truncate_context(context: str, *, max_chars: int, strategy: str = "tail") -
     return context[-max_chars:]
 
 
+def _optional_score(metadata: dict[str, object], *keys: str) -> float | None:
+    for key in keys:
+        raw = metadata.get(key)
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            return float(raw)
+    return None
+
+
 def build_citations(results: list[SearchResult]) -> list[Citation]:
     citations: list[Citation] = []
     for result in results:
@@ -144,6 +152,9 @@ def build_citations(results: list[SearchResult]) -> list[Citation]:
                 snippet=result.content[:200],
                 source=str(metadata.get("source") or metadata.get("filename") or result.document_id),
                 page_number=metadata.get("page_number"),
+                bm25_score=_optional_score(metadata, "sparse_score", "bm25_score"),
+                vector_score=_optional_score(metadata, "dense_score", "vector_score"),
+                rerank_score=_optional_score(metadata, "rerank_score"),
             )
         )
     return citations

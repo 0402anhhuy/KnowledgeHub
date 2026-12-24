@@ -95,6 +95,18 @@ const UPLOAD_EXTENSIONS = [
     "docx",
     "xlsx",
     "pptx",
+    "png",
+    "jpg",
+    "jpeg",
+    "webp",
+    "bmp",
+    "tiff",
+    "mp3",
+    "wav",
+    "m4a",
+    "ogg",
+    "flac",
+    "webm",
 ];
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
@@ -144,6 +156,7 @@ const Documents = ({
     workspaceId = null,
     onLaunchTool,
     onAskTutor,
+    focusDocumentId = null,
 }) => {
     const { showToast } = useToast();
     const storageSuffix = workspaceId || "default";
@@ -269,6 +282,13 @@ const Documents = ({
     useEffect(() => {
         fetchDocuments();
     }, [fetchDocuments]);
+
+    // Mở tài liệu được chọn từ Galaxy (Sidebar -> Galaxy -> click node).
+    useEffect(() => {
+        if (!focusDocumentId || !documents.length) return;
+        const match = documents.find((doc) => doc.id === focusDocumentId);
+        if (match) setSelectedDoc(match);
+    }, [focusDocumentId, documents]);
 
     useEffect(() => {
         localStorage.setItem(favoritesStorageKey, JSON.stringify([...favoriteIds]));
@@ -1340,7 +1360,7 @@ const Documents = ({
                         ref={fileUploadRef}
                         type="file"
                         multiple
-                        accept=".pdf,.docx,.xlsx,.csv,.pptx,.txt,.md,.markdown,.rst,.log,.json"
+                        accept=".pdf,.docx,.xlsx,.csv,.pptx,.txt,.md,.markdown,.rst,.log,.json,.png,.jpg,.jpeg,.webp,.bmp,.tiff,.mp3,.wav,.m4a,.ogg,.flac,.webm"
                         hidden
                         onChange={handleFileUpload}
                     />

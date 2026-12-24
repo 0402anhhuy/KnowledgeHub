@@ -53,7 +53,9 @@ public class DocumentServiceImpl implements DocumentService {
 
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(
             "pdf", "txt", "md", "markdown", "rst", "log", "json", "csv",
-            "docx", "xlsx", "pptx"
+            "docx", "xlsx", "pptx",
+            "png", "jpg", "jpeg", "webp", "bmp", "tiff",
+            "mp3", "wav", "m4a", "ogg", "flac", "webm"
     );
 
     @Override
@@ -136,6 +138,58 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     @Override
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public DocumentResponse importUrl(String url, UUID workspaceId, String courseCode, UUID userId) {
+        if (url == null || url.isBlank()) {
+            throw new IllegalArgumentException("URL is required");
+        }
+        Workspace workspace = workspaceRepository.findById(workspaceId)
+                .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
+
+        String filename = derivedUrlFilename(url.trim());
+        Document document = new Document();
+        document.setFilename(filename);
+        document.setFileType("md");
+        document.setFileSizeBytes(0L);
+        document.setFileSizeFormatted("URL");
+        document.setStoragePath(null);
+        document.setCourseCode(courseCode != null && !courseCode.isBlank() ? courseCode : "GEN");
+        document.setWorkspace(workspace);
+        document.setStatus(DocumentStatus.PENDING);
+        document.setChunkCount(0);
+        Document savedDocument = documentRepository.save(document);
+        try {
+            int chunkCount = ragServiceClient.importUrl(
+                    url.trim(),
+                    workspaceId.toString(),
+                    savedDocument.getId().toString(),
+                    document.getCourseCode(),
+                    RagCallContext.of(userId, null, workspaceId));
+            savedDocument.setChunkCount(chunkCount);
+            savedDocument.setStatus(DocumentStatus.READY);
+            documentRepository.save(savedDocument);
+        } catch (ResponseStatusException exception) {
+            savedDocument.setStatus(DocumentStatus.FAILED);
+            documentRepository.save(savedDocument);
+            throw exception;
+        }
+        return entityMapper.toDocumentResponse(savedDocument);
+    }
+
+    private static String derivedUrlFilename(String url) {
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            String host = uri.getHost() == null ? "web" : uri.getHost().replace("www.", "");
+            String path = uri.getPath() == null ? "" : uri.getPath().replaceAll("/+", "-");
+            String base = (host + path).replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("-+", "-");
+            if (base.length() > 70) base = base.substring(0, 70);
+            return (base.isBlank() ? "imported-source" : base) + ".md";
+        } catch (IllegalArgumentException exception) {
+            return "imported-source.md";
+        }
+    }
+
+    @Override
     public DocumentResponse create(DocumentCreateRequest request, UUID workspaceId) {
         Workspace workspace = workspaceRepository.findById(workspaceId)
                 .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
@@ -195,6 +249,10 @@ public class DocumentServiceImpl implements DocumentService {
     public Resource loadAsResource(UUID id) {
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new ServiceEntityNotFoundException("Document not found: " + id));
+        if (document.getStoragePath() == null || document.getStoragePath().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "This imported source has no local file preview");
+        }
 
         try {
             Path filePath = Paths.get(document.getStoragePath());

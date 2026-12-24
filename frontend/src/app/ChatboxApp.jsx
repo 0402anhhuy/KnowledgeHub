@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { BookOpen, MessageSquare, FileText } from "lucide-react";
+import { BookOpen, Menu } from "lucide-react";
 import { academyProjectApi } from "@/api/academyProjects.js";
+import { documentApi } from "@/api/documents.js";
 import BrandLogo from "@/components/logo/BrandLogo.jsx";
-import ThemePicker from "@/components/theme/ThemePicker.jsx";
-import AccountMenu from "@/components/account/AccountMenu.jsx";
+import Snowfall from "@/components/effects/Snowfall.jsx";
+import Breadcrumb from "@/components/ui/Breadcrumb.jsx";
 import Spinner from "@/components/ui/Spinner.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
 import { clearSession } from "@/lib/session";
 import Conversation from "@/features/chatbox/conversations/Conversation.jsx";
 import Documents from "@/features/chatbox/documents/Documents.jsx";
+import HomePage from "@/features/home/HomePage.jsx";
+import SidebarCloneRail from "@/features/sidebar-clone/SidebarCloneRail.jsx";
+import GalaxyView from "@/features/sidebar-clone/GalaxyView.jsx";
+import { SIDEBAR_CLONE_NAV } from "@/features/sidebar-clone/nav.js";
 
 import "@/features/chatbox/Chatbox.css";
 import "@/app/ChatboxApp.css";
@@ -21,8 +26,16 @@ const DEFAULT_NOTEBOOK = {
     color: "#3B82F6",
 };
 
+const ROUTE_BY_TAB = {
+    home: "/",
+    chat: "/chat",
+    sources: "/sources",
+    galaxy: "/galaxy",
+};
+
 /**
- * Shell của RAG chatbox: chỉ có hai màn hình là Chat và Sources.
+ * Shell của RAG chatbox: sidebar (Home / Chat / Sources / Galaxy, Search, Theme,
+ * Account, Menu collapse) + vùng nội dung tương ứng.
  *
  * <p>
  * Mọi API của BE đều scoped theo workspace (Academy project), nên app tự đảm bảo
@@ -39,8 +52,20 @@ const ChatboxApp = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [conversationRequest, setConversationRequest] = useState(null);
+    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+    const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+    const [focusDocumentId, setFocusDocumentId] = useState(null);
+    const [focusSearchTick, setFocusSearchTick] = useState(0);
+    const [galaxyDocuments, setGalaxyDocuments] = useState([]);
+    const [galaxyLoading, setGalaxyLoading] = useState(false);
 
-    const activeTab = location.pathname.startsWith("/sources") ? "sources" : "chat";
+    const activeTab = location.pathname.startsWith("/chat")
+        ? "chat"
+        : location.pathname.startsWith("/sources")
+          ? "sources"
+          : location.pathname.startsWith("/galaxy")
+            ? "galaxy"
+            : "home";
 
     const openNotebook = useCallback(async () => {
         const list = await academyProjectApi.list({ includeArchived: false });
@@ -67,14 +92,91 @@ const ChatboxApp = () => {
         };
     }, [openNotebook]);
 
+    // Galaxy: danh sách tài liệu thật của workspace để dựng đồ thị.
+    const loadGalaxyDocuments = useCallback(async () => {
+        if (!workspace?.id) return;
+        try {
+            setGalaxyLoading(true);
+            const data = await documentApi.getByWorkspace(workspace.id);
+            setGalaxyDocuments(Array.isArray(data) ? data : []);
+        } catch (err) {
+            setGalaxyDocuments([]);
+            showToast(err.message || "Unable to load documents.", "error");
+        } finally {
+            setGalaxyLoading(false);
+        }
+    }, [workspace?.id, showToast]);
+
+    useEffect(() => {
+        if (activeTab === "galaxy" && workspace?.id) {
+            loadGalaxyDocuments();
+        }
+    }, [activeTab, workspace?.id, loadGalaxyDocuments]);
+
+    const handleSelectTab = useCallback(
+        (tabId) => {
+            const route = ROUTE_BY_TAB[tabId] || "/";
+            setIsMobileNavOpen(false);
+            if (tabId === "chat") setConversationRequest(null);
+            if (location.pathname !== route) navigate(route);
+        },
+        [location.pathname, navigate],
+    );
+
+    // Mở chat mới / chat đã chọn / hỏi nhanh xong -> chuyển sang trang Chat.
+    const handleStartChat = useCallback(
+        ({ sessionId = null, prompt = "" } = {}) => {
+            setConversationRequest({ sessionId, prompt, id: Date.now() });
+            navigate("/chat");
+        },
+        [navigate],
+    );
+
+    const triggerSearch = useCallback(() => {
+        if (activeTab !== "sources") navigate("/sources");
+        setFocusSearchTick((tick) => tick + 1);
+    }, [activeTab, navigate]);
+
+    // Ctrl/Cmd+K mở search tài liệu như gợi ý trên nút Search của sidebar.
+    useEffect(() => {
+        const onKeyDown = (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+                event.preventDefault();
+                triggerSearch();
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [triggerSearch]);
+
+    // Focus ô search của màn Sources sau khi nút Search (sidebar / Ctrl+K) được bấm.
+    useEffect(() => {
+        if (!focusSearchTick) return undefined;
+        const timer = window.setTimeout(() => {
+            const input = document.querySelector(".docs-search-bar input");
+            input?.focus();
+            input?.select?.();
+        }, 80);
+        return () => window.clearTimeout(timer);
+    }, [focusSearchTick, activeTab]);
+
     const handleAskTutor = (document, prompt = "") => {
         setConversationRequest({ document, prompt, id: Date.now() });
-        navigate("/");
+        navigate("/chat");
     };
 
     const handleLaunchTool = () => {
         showToast("Studio tools run from the chat sidebar.", "info");
     };
+
+    const handleOpenDocument = useCallback(
+        (document) => {
+            if (!document?.id) return;
+            setFocusDocumentId(document.id);
+            navigate("/sources");
+        },
+        [navigate],
+    );
 
     const handleSignOut = () => {
         clearSession();
@@ -83,79 +185,128 @@ const ChatboxApp = () => {
 
     const conversationKey = `chat-${workspace?.id || "pending"}-${conversationRequest?.id || "default"}`;
 
+    const breadcrumbItems = useMemo(() => {
+        if (activeTab === "home") return [{ label: "Home" }];
+        const section =
+            activeTab === "sources" ? "Sources" : activeTab === "galaxy" ? "Galaxy" : "Chat";
+        return [{ label: "Home", to: "/" }, { label: section }];
+    }, [activeTab]);
+
+    const handleToggleSidebar = useCallback(() => {
+        const isMobile =
+            typeof window !== "undefined" &&
+            window.matchMedia?.("(max-width: 767px)").matches;
+        if (isMobile) {
+            setIsSidebarCollapsed(false);
+            setIsMobileNavOpen((prev) => !prev);
+            return;
+        }
+        setIsSidebarCollapsed((prev) => !prev);
+    }, []);
+
     return (
-        <div className="chatbox-app">
+        <div className="sc-layout chatbox-app">
             <header className="chatbox-topbar">
-                <Link className="chatbox-brand" to="/">
-                    <BrandLogo size="sm" showText={false} />
-                    <span className="chatbox-brand-copy">
-                        <strong>RAG Chatbox</strong>
-                        <small>{workspace?.name || "Notebook"}</small>
-                    </span>
-                </Link>
-
-                <nav className="chatbox-nav">
+                <Snowfall />
+                <div className="chatbox-topbar-left">
                     <button
                         type="button"
-                        className={activeTab === "chat" ? "is-active" : ""}
-                        onClick={() => navigate("/")}
+                        className="chatbox-mobile-menu"
+                        onClick={() => setIsMobileNavOpen(true)}
+                        aria-label="Mở menu"
+                        title="Mở menu"
                     >
-                        <MessageSquare size={14} />
-                        <span>Chat</span>
+                        <Menu size={18} />
                     </button>
-                    <button
-                        type="button"
-                        className={activeTab === "sources" ? "is-active" : ""}
-                        onClick={() => navigate("/sources")}
-                    >
-                        <FileText size={14} />
-                        <span>Sources</span>
-                    </button>
-                </nav>
-
-                <div className="chatbox-topbar-actions">
-                    <ThemePicker align="right" />
-                    <AccountMenu onSignOut={handleSignOut} />
+                    <Link className="chatbox-brand" to="/">
+                        <BrandLogo size="sm" showText={false} />
+                        <span className="chatbox-brand-copy">
+                            <strong>RAG Chatbox</strong>
+                        </span>
+                    </Link>
                 </div>
             </header>
 
-            <main className="chatbox-main">
-                {loading && (
-                    <div className="chatbox-state">
-                        <Spinner label="" />
-                        <span>Opening your notebook…</span>
-                    </div>
-                )}
+            <Breadcrumb className="chatbox-breadcrumb" items={breadcrumbItems} />
 
-                {!loading && error && (
-                    <div className="chatbox-state chatbox-state--error">
-                        <BookOpen size={22} />
-                        <span>{error}</span>
-                        <button type="button" onClick={() => window.location.reload()}>
-                            Try again
-                        </button>
-                    </div>
-                )}
-
-                {!loading && !error && workspace && activeTab === "chat" && (
-                    <Conversation
-                        key={conversationKey}
-                        workspaceId={workspace.id}
-                        onLaunchTool={handleLaunchTool}
-                        initialDocument={conversationRequest?.document || null}
-                        initialPrompt={conversationRequest?.prompt || ""}
+            <div className={`chatbox-body${isMobileNavOpen ? " is-nav-open" : ""}`}>
+                {isMobileNavOpen && (
+                    <button
+                        type="button"
+                        className="chatbox-nav-backdrop"
+                        aria-label="Đóng menu"
+                        onClick={() => setIsMobileNavOpen(false)}
                     />
                 )}
+                <SidebarCloneRail
+                    items={SIDEBAR_CLONE_NAV}
+                    activeId={activeTab}
+                    onSelect={handleSelectTab}
+                    collapsed={isSidebarCollapsed}
+                    isMobileOpen={isMobileNavOpen}
+                    onToggleCollapse={handleToggleSidebar}
+                    searchLabel="Search"
+                    onSearch={triggerSearch}
+                    onSignOut={handleSignOut}
+                />
 
-                {!loading && !error && workspace && activeTab === "sources" && (
-                    <Documents
-                        key={`sources-${workspace.id}`}
-                        workspaceId={workspace.id}
-                        onLaunchTool={handleLaunchTool}
-                        onAskTutor={handleAskTutor}
-                    />
-                )}
-            </main>
+                <main className="chatbox-main">
+                    {loading && (
+                        <div className="chatbox-state">
+                            <Spinner label="" />
+                            <span>Opening your notebook…</span>
+                        </div>
+                    )}
+
+                    {!loading && error && (
+                        <div className="chatbox-state chatbox-state--error">
+                            <BookOpen size={22} />
+                            <span>{error}</span>
+                            <button type="button" onClick={() => window.location.reload()}>
+                                Try again
+                            </button>
+                        </div>
+                    )}
+
+                    {!loading && !error && workspace && activeTab === "home" && (
+                        <HomePage
+                            workspace={workspace}
+                            onStartChat={handleStartChat}
+                            onOpenSources={() => navigate("/sources")}
+                        />
+                    )}
+
+                    {!loading && !error && workspace && activeTab === "chat" && (
+                        <Conversation
+                            key={conversationKey}
+                            workspaceId={workspace.id}
+                            onLaunchTool={handleLaunchTool}
+                            initialDocument={conversationRequest?.document || null}
+                            initialPrompt={conversationRequest?.prompt || ""}
+                            initialSessionId={conversationRequest?.sessionId || null}
+                        />
+                    )}
+
+                    {!loading && !error && workspace && activeTab === "sources" && (
+                        <Documents
+                            key={`sources-${workspace.id}`}
+                            workspaceId={workspace.id}
+                            onLaunchTool={handleLaunchTool}
+                            onAskTutor={handleAskTutor}
+                            focusDocumentId={focusDocumentId}
+                        />
+                    )}
+
+                    {!loading && !error && workspace && activeTab === "galaxy" && (
+                        <GalaxyView
+                            documents={galaxyDocuments}
+                            onOpenDocument={handleOpenDocument}
+                            onRefresh={loadGalaxyDocuments}
+                            loading={galaxyLoading}
+                        />
+                    )}
+                </main>
+            </div>
         </div>
     );
 };

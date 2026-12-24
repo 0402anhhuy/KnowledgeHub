@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from collections.abc import AsyncGenerator
 from typing import Annotated, Literal, cast
@@ -22,6 +23,8 @@ from app.core.security import require_api_key
 from app.rag.graph.workflow import RAGWorkflow
 from app.rag.llm_resolver import ChatModelResolution, create_chat_model, usage_of
 from app.rag.types import RAGState
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["chat"], dependencies=[Depends(require_api_key)])
 
@@ -42,6 +45,7 @@ class ChatRequest(BaseModel):
     user_id: str | None = Field(default=None, alias="userId", max_length=64)
     provider: str | None = Field(default=None, max_length=30)
     model: str | None = Field(default=None, max_length=120)
+    tutor_mode: bool = Field(default=False, alias="tutorMode")
     chat_history: list[ChatMessage] = Field(default_factory=list)
 
     @field_validator("query")
@@ -67,6 +71,21 @@ def _history_strings(history: list[ChatMessage]) -> list[str]:
     return messages
 
 
+GENERAL_CHAT_SYSTEM_PROMPT = (
+    "You are a helpful AI tutor. Answer the user's question clearly and concisely "
+    "in the same language as the question. Use markdown when it helps readability. "
+    "No document context is attached to this turn, so do not claim to quote the user's files."
+)
+
+TUTOR_SYSTEM_PROMPT = (
+    "You are a Socratic tutor. Do NOT give the final answer immediately. "
+    "First ask one short guiding question to see what the learner already understands, "
+    "then give hints step by step and let them try. Use the same language as the learner, "
+    "keep each reply concise and encouraging, and cite context chunks as [1], [2]... when used.\n\n"
+    "<context>\n{context}\n</context>"
+)
+
+
 def _make_workflow(request: Request, payload: ChatRequest) -> tuple[RAGWorkflow, ChatModelResolution]:
     settings = request.app.state.settings
     resolution = create_chat_model(
@@ -76,12 +95,20 @@ def _make_workflow(request: Request, payload: ChatRequest) -> tuple[RAGWorkflow,
         provider=payload.provider,
         model=payload.model,
     )
+    # document_ids == [] (do backend gửi khi không bật nguồn nào) là chat thường:
+    # trả lời bằng kiến thức chung, không truy xuất tài liệu.
+    general_chat = payload.document_ids is not None and len(payload.document_ids) == 0
+    system_prompt = (
+        TUTOR_SYSTEM_PROMPT
+        if payload.tutor_mode
+        else (GENERAL_CHAT_SYSTEM_PROMPT if general_chat else settings.prompts.system_qa)
+    )
     workflow = RAGWorkflow(
         llm=resolution.model,
         prompt_templates={
             "query_rewrite": settings.prompts.query_rewrite,
             "grade_documents": settings.prompts.grade_documents,
-            "system_qa": settings.prompts.system_qa,
+            "system_qa": system_prompt,
             "fallback": settings.prompts.fallback,
         },
         max_rewrite_retries=settings.graph.max_rewrite_retries,
@@ -89,6 +116,7 @@ def _make_workflow(request: Request, payload: ChatRequest) -> tuple[RAGWorkflow,
         rewrite_cache_ttl_seconds=settings.graph.rewrite_cache_ttl_seconds,
         grade_batch=settings.graph.grade_batch,
         grade_batch_size=settings.graph.grade_batch_size,
+        use_retrieval=not general_chat,
     )
     return workflow, resolution
 
@@ -136,6 +164,9 @@ def _run_chat_workflow_sync(request: Request, payload: ChatRequest) -> dict[str,
             "page": citation.page_number,
             "score": citation.score,
             "snippet": citation.snippet,
+            "bm25_score": citation.bm25_score,
+            "vector_score": citation.vector_score,
+            "rerank_score": citation.rerank_score,
         }
         for citation in state.citations
     ]
@@ -168,9 +199,17 @@ async def _run_chat_workflow(request: Request, payload: ChatRequest) -> dict[str
         )
     except ProviderError as exc:
         METRICS.inc("rag_chat_workflow_total", labels={"status": "provider_error", **labels})
+        logger.warning(
+            "chat_provider_error",
+            extra={"extra_fields": {"provider_kind": exc.kind, "provider": exc.provider}},
+        )
         raise provider_api_error(exc) from exc
     except RuntimeError as exc:
         METRICS.inc("rag_chat_workflow_total", labels={"status": "error", **labels})
+        logger.warning(
+            "chat_runtime_error",
+            extra={"extra_fields": {"error_type": type(exc).__name__, "error": str(exc)}},
+        )
         raise ApiError(
             ErrorCode.INTERNAL_ERROR,
             "RAG model or retrieval provider failed",
@@ -194,9 +233,17 @@ async def _prepare_chat(
         )
     except ProviderError as exc:
         METRICS.inc("rag_chat_workflow_total", labels={"status": "provider_error", **labels})
+        logger.warning(
+            "chat_provider_error",
+            extra={"extra_fields": {"provider_kind": exc.kind, "provider": exc.provider}},
+        )
         raise provider_api_error(exc) from exc
     except RuntimeError as exc:
         METRICS.inc("rag_chat_workflow_total", labels={"status": "error", **labels})
+        logger.warning(
+            "chat_runtime_error",
+            extra={"extra_fields": {"error_type": type(exc).__name__, "error": str(exc)}},
+        )
         raise ApiError(
             ErrorCode.INTERNAL_ERROR,
             "RAG model or retrieval provider failed",
@@ -299,6 +346,9 @@ async def chat_stream(
                 "page": citation.page_number,
                 "score": citation.score,
                 "snippet": citation.snippet,
+                "bm25_score": citation.bm25_score,
+                "vector_score": citation.vector_score,
+                "rerank_score": citation.rerank_score,
             }
             for citation in state.citations
         ]

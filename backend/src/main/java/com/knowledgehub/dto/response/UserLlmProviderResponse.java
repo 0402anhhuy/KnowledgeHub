@@ -69,6 +69,8 @@ public record UserLlmProviderResponse(
                 "Hugging Face";
             case OPENROUTER ->
                 "OpenRouter";
+            case GROQ ->
+                "Groq";
         };
     }
 

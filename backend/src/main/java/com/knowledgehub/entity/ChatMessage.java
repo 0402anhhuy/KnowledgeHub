@@ -39,6 +39,13 @@ public class ChatMessage {
     @Column(columnDefinition = "TEXT")
     private String parts;
 
+    /**
+     * Phản hồi của người học về câu trả lời AI: "up" | "down" | null. Dùng làm
+     * bộ test đánh giá chất lượng RAG.
+     */
+    @Column(length = 16)
+    private String feedback;
+
     @Column(name = "token_count", nullable = false)
     private long tokenCount;
 

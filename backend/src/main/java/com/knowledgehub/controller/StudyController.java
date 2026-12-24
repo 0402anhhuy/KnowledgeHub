@@ -132,6 +132,88 @@ public class StudyController {
         return ResponseEntity.ok(studyService.sendMessage(user.getId(), sessionId, request));
     }
 
+    @PatchMapping("/sessions/{sessionId}/messages/{messageId}/feedback")
+    public ResponseEntity<StudyWorkspaceResponse> setMessageFeedback(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID sessionId,
+            @PathVariable UUID messageId,
+            @RequestBody(required = false) StudyMessageFeedbackRequest request) {
+        String rating = request == null ? null : request.rating();
+        return ResponseEntity.ok(
+                studyService.setMessageFeedback(user.getId(), sessionId, messageId, rating));
+    }
+
+    public record StudyMessageFeedbackRequest(String rating) {}
+
+    // ------------------------------------------------------- learning / study
+    @PostMapping("/sessions/{sessionId}/flashcards/generate")
+    public ResponseEntity<List<java.util.Map<String, Object>>> generateFlashcards(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID sessionId) {
+        return ResponseEntity.ok(studyService.generateFlashcards(user.getId(), sessionId));
+    }
+
+    @GetMapping("/flashcards")
+    public ResponseEntity<List<java.util.Map<String, Object>>> listFlashcards(
+            @AuthenticationPrincipal User user,
+            @RequestParam UUID workspaceId,
+            @RequestParam(defaultValue = "true") boolean dueOnly) {
+        return ResponseEntity.ok(studyService.listFlashcards(user.getId(), workspaceId, dueOnly));
+    }
+
+    @PostMapping("/flashcards/{cardId}/review")
+    public ResponseEntity<java.util.Map<String, Object>> reviewFlashcard(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID cardId,
+            @RequestBody(required = false) FlashcardReviewRequest request) {
+        String rating = request == null ? "good" : request.rating();
+        return ResponseEntity.ok(studyService.reviewFlashcard(user.getId(), cardId, rating));
+    }
+
+    @PatchMapping("/flashcards/{cardId}/learned")
+    public ResponseEntity<java.util.Map<String, Object>> setFlashcardLearned(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID cardId,
+            @RequestParam boolean learned) {
+        return ResponseEntity.ok(studyService.setFlashcardLearned(user.getId(), cardId, learned));
+    }
+
+    @PostMapping("/sessions/{sessionId}/quiz/generate")
+    public ResponseEntity<List<java.util.Map<String, Object>>> generateQuiz(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID sessionId) {
+        return ResponseEntity.ok(studyService.generateQuiz(user.getId(), sessionId));
+    }
+
+    @PostMapping("/quizzes/submit")
+    public ResponseEntity<java.util.Map<String, Object>> submitQuiz(
+            @AuthenticationPrincipal User user,
+            @RequestBody QuizSubmitRequest request) {
+        return ResponseEntity.ok(studyService.submitQuiz(
+                user.getId(), request.workspaceId(), request.sessionId(), request.items()));
+    }
+
+    @GetMapping("/progress")
+    public ResponseEntity<java.util.Map<String, Object>> getProgress(
+            @AuthenticationPrincipal User user,
+            @RequestParam UUID workspaceId) {
+        return ResponseEntity.ok(studyService.getProgress(user.getId(), workspaceId));
+    }
+
+    @PostMapping("/sessions/{sessionId}/compare")
+    public ResponseEntity<java.util.Map<String, Object>> compareDocuments(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID sessionId) {
+        return ResponseEntity.ok(studyService.compareDocuments(user.getId(), sessionId));
+    }
+
+    public record FlashcardReviewRequest(String rating) {}
+
+    public record QuizSubmitRequest(
+            @jakarta.validation.constraints.NotNull UUID workspaceId,
+            UUID sessionId,
+            List<java.util.Map<String, Object>> items) {}
+
     @PostMapping("/sessions/{sessionId}/studio")
     public ResponseEntity<StudyWorkspaceResponse> runTool(
             @AuthenticationPrincipal User user,

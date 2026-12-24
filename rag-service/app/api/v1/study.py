@@ -200,6 +200,145 @@ async def _generate(
     )
 
 
+class CompareRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    workspace_id: str = Field(..., alias="workspaceId", min_length=1, max_length=200)
+    document_ids: list[str] = Field(..., alias="documentIds", min_length=2, max_length=10)
+    project_id: str | None = Field(default=None, alias="projectId", max_length=64)
+    user_id: str | None = Field(default=None, alias="userId", max_length=64)
+
+
+def _json_object(text: str) -> dict[str, Any]:
+    start = text.find("{")
+    if start < 0:
+        raise ValueError("model did not return a JSON object")
+    value, _ = json.JSONDecoder().raw_decode(text[start:])
+    if not isinstance(value, dict):
+        raise ValueError("model did not return a JSON object")
+    return value
+
+
+def _compare_documents(
+    *,
+    documents: list[tuple[str, list[DocumentChunk]]],
+    llm: Any,
+) -> dict[str, Any]:
+    context_blocks: list[str] = []
+    for index, (label, chunks) in enumerate(documents):
+        excerpt = "\n".join(chunk.content for chunk in chunks)[:9000]
+        context_blocks.append(f"[{index + 1}] {label}\n{excerpt}")
+    prompt = (
+        "Compare the provided documents. Return ONLY a JSON object with this shape:\n"
+        '{"columns": ["Tiêu chí", "Tài liệu A", "Tài liệu B", ...], '
+        '"rows": [["tiêu chí 1", "giá trị A", "giá trị B", ...], ...]}\n'
+        "Rules: at most 4 columns and 8 rows; use the same language as the documents; "
+        "base every cell on the excerpts; use '-' when a document does not mention it.\n\n"
+        + "\n\n".join(context_blocks)
+    )
+    for _ in range(2):
+        try:
+            payload = _json_object(llm.complete(prompt))
+        except ValueError:
+            payload = {}
+        columns = payload.get("columns")
+        rows = payload.get("rows")
+        if (
+            isinstance(columns, list)
+            and isinstance(rows, list)
+            and len(columns) >= 2
+            and all(isinstance(column, str) and column.strip() for column in columns)
+            and rows
+            and all(
+                isinstance(row, list) and len(row) == len(columns)
+                for row in rows[:8]
+            )
+        ):
+            return {
+                "columns": [str(column).strip() for column in columns[:4]],
+                "rows": [
+                    [str(cell).strip() for cell in row[: len(columns)]]
+                    for row in rows[:8]
+                ],
+            }
+        prompt += "\nThe previous response was invalid. Return only the JSON object described above."
+    raise ValueError("model did not return a valid comparison table")
+
+
+@router.post("/study/compare")
+async def compare_documents(
+    request: Request,
+    payload: Annotated[CompareRequest, Body(...)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> JSONResponse:
+    ensure_workspace_allowed(principal, payload.workspace_id)
+    requested_ids = list(dict.fromkeys(payload.document_ids))
+    if len(requested_ids) < 2:
+        raise ApiError(ErrorCode.VALIDATION_ERROR, "Need at least two documents to compare", status_code=422)
+    context = await _document_context(request, payload.workspace_id, requested_ids)
+    ready_ids = set(context["readyDocumentIds"])
+    if ready_ids != set(requested_ids):
+        raise ApiError(
+            ErrorCode.NOT_FOUND,
+            "A selected document was not found or is not ready in this workspace",
+            status_code=404,
+        )
+    chunks = [chunk_from_record(record) for record in context.get("chunks", [])]
+    by_document: dict[str, list[DocumentChunk]] = {}
+    for chunk in chunks:
+        by_document.setdefault(chunk.document_id, []).append(chunk)
+    documents: list[tuple[str, list[DocumentChunk]]] = []
+    for document_id in requested_ids:
+        document_chunks = by_document.get(document_id, [])
+        if not document_chunks:
+            continue
+        label = str(document_chunks[0].metadata.get("filename") or document_id)
+        documents.append((label, document_chunks))
+    if len(documents) < 2:
+        raise ApiError(ErrorCode.NOT_FOUND, "Selected documents contain no indexed chunks", status_code=404)
+
+    settings = request.app.state.settings
+    resolution = create_chat_model(
+        request,
+        project_id=payload.project_id,
+        user_id=payload.user_id,
+    )
+    try:
+        table = await request.app.state.work_gate.run(
+            _compare_documents,
+            documents=documents,
+            llm=resolution.model,
+            timeout=settings.app.request_timeout_seconds,
+        )
+    except ProviderError as exc:
+        raise provider_api_error(exc) from exc
+    except RuntimeError as exc:
+        raise ApiError(ErrorCode.INTERNAL_ERROR, "Study generation provider failed", status_code=502) from exc
+    except ValueError as exc:
+        raise ApiError(
+            ErrorCode.INTERNAL_ERROR,
+            "Study provider returned invalid structured output",
+            status_code=502,
+        ) from exc
+
+    return JSONResponse(
+        status_code=200,
+        content={
+            "success": True,
+            "data": {
+                "workspace_id": payload.workspace_id,
+                "document_ids": requested_ids,
+                "columns": table["columns"],
+                "rows": table["rows"],
+            },
+            "provider": resolution.provider,
+            "model": resolution.model_name,
+            "usage": usage_of(resolution),
+            "request_id": request_id_context.get(),
+        },
+    )
+
+
 @router.post("/study/flashcards")
 async def create_flashcards(
     request: Request,

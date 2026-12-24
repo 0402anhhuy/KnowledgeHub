@@ -67,6 +67,7 @@ public class RagUsageRecorder {
             case "gemini", "google" -> ProviderType.GOOGLE;
             case "huggingface", "hf" -> ProviderType.HUGGINGFACE;
             case "openrouter", "open-router" -> ProviderType.OPENROUTER;
+            case "groq" -> ProviderType.GROQ;
             default -> null;
         };
     }

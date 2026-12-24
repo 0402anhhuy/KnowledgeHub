@@ -55,7 +55,9 @@ public class StudyToolSeeder implements ApplicationRunner {
                 tool("presentation", "Bản trình bày", "presentation", "rose", 5,
                         "Hãy lập dàn ý bản trình bày theo từng slide."),
                 tool("datatable", "Bảng dữ liệu", "table", "teal", 6,
-                        "Hãy trích các dữ kiện thành bảng: khái niệm | giải thích | ví dụ."));
+                        "Hãy trích các dữ kiện thành bảng: khái niệm | giải thích | ví dụ."),
+                tool("compare", "So sánh tài liệu", "table", "blue", 7,
+                        "Hãy so sánh các tài liệu nguồn thành bảng có tiêu chí rõ ràng."));
     }
 
     private static StudyTool tool(

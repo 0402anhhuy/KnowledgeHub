@@ -163,6 +163,19 @@ public class RagServiceClient {
             RagCallContext context,
             String provider,
             String model) {
+        return sendMessage(sessionId, content, workspaceId, documentIds, history, context, provider, model, false);
+    }
+
+    public Map<String, Object> sendMessage(
+            String sessionId,
+            String content,
+            String workspaceId,
+            List<String> documentIds,
+            List<Map<String, String>> history,
+            RagCallContext context,
+            String provider,
+            String model,
+            boolean tutorMode) {
         Map<String, Object> body = new HashMap<>();
         body.put("query", content);
         body.put("workspaceId", workspaceId);
@@ -174,7 +187,9 @@ public class RagServiceClient {
         if (context != null && context.hasUser()) {
             body.put("userId", context.userId());
         }
-        if (documentIds != null && !documentIds.isEmpty()) {
+        if (documentIds != null) {
+            // Gửi cả danh sách rỗng: rag-service hiểu [] là chat không có nguồn,
+            // còn bỏ trường này là truy xuất toàn workspace.
             body.put("documentIds", documentIds);
         }
         if (provider != null && !provider.isBlank()) {
@@ -182,6 +197,9 @@ public class RagServiceClient {
         }
         if (model != null && !model.isBlank()) {
             body.put("model", model.trim());
+        }
+        if (tutorMode) {
+            body.put("tutorMode", true);
         }
         final String json;
         try {
@@ -246,6 +264,46 @@ public class RagServiceClient {
         return count.intValue();
     }
 
+    /**
+     * Nhập URL/YouTube phía rag-service (tải nội dung, chuyển markdown, index) và trả số chunk.
+     */
+    public int importUrl(
+            String url,
+            String workspaceId,
+            String documentId,
+            String courseCode,
+            RagCallContext context) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("url", url);
+        body.put("workspaceId", workspaceId);
+        body.put("documentId", documentId);
+        if (courseCode != null && !courseCode.isBlank()) {
+            body.put("courseCode", courseCode);
+        }
+        final String json;
+        try {
+            json = new ObjectMapper().writeValueAsString(body);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unable to encode URL import", exception);
+        }
+        Map<String, Object> response = execute(() -> requireBody(client.post()
+                .uri("/api/v1/documents/import-url")
+                .contentType(MediaType.APPLICATION_JSON)
+                .headers(principalHeaders(context))
+                .body(json)
+                .retrieve()
+                .body(MAP_TYPE)));
+        Object rawData = response.get("data");
+        if (!(rawData instanceof Map<?, ?> data) || !"ready".equals(data.get("document_status"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service did not finish document indexing");
+        }
+        Object chunkCount = data.get("chunk_count");
+        if (!(chunkCount instanceof Number count)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service returned no indexed chunk count");
+        }
+        return count.intValue();
+    }
+
     public void deleteDocument(String documentId) {
         deleteDocument(documentId, RagCallContext.none());
     }
@@ -279,6 +337,29 @@ public class RagServiceClient {
     public Map<String, Object> generateExam(
             String workspaceId, List<String> documentIds, int maxItems, RagCallContext context) {
         return generateStudyItems("/api/v1/study/exams", workspaceId, documentIds, maxItems, context);
+    }
+
+    /**
+     * So sánh nhiều tài liệu: rag-service trả về bảng JSON (columns + rows).
+     */
+    public Map<String, Object> compareDocuments(
+            String workspaceId, List<String> documentIds, RagCallContext context) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("workspaceId", workspaceId);
+        body.put("documentIds", documentIds);
+        if (context != null && context.projectId() != null) {
+            body.put("projectId", context.projectId());
+        }
+        if (context != null && context.hasUser()) {
+            body.put("userId", context.userId());
+        }
+        return execute(() -> requireBody(client.post()
+                .uri("/api/v1/study/compare")
+                .contentType(MediaType.APPLICATION_JSON)
+                .headers(principalHeaders(context))
+                .body(body)
+                .retrieve()
+                .body(MAP_TYPE)));
     }
 
     private Map<String, Object> generateStudyItems(
@@ -330,7 +411,7 @@ public class RagServiceClient {
                 return request.get();
             } catch (RestClientResponseException exception) {
                 int status = exception.getStatusCode().value();
-                if (attempt < maxRetries && (status == 429 || status >= 500)) {
+                if (attempt < maxRetries && status >= 500) {
                     pause(attempt);
                     continue;
                 }
@@ -360,7 +441,11 @@ public class RagServiceClient {
         if (status == 422) {
             return new ResponseStatusException(HttpStatus.BAD_REQUEST, "RAG request was rejected", cause);
         }
-        if (status == 401 || status == 403 || status == 429 || status >= 500) {
+        if (status == 429) {
+            return new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS, "RAG service rate limit reached", cause);
+        }
+        if (status == 401 || status == 403 || status >= 500) {
             return new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY, "RAG service request failed", cause);
         }

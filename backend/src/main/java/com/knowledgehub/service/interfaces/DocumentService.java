@@ -15,6 +15,12 @@ public interface DocumentService {
     DocumentResponse upload(MultipartFile file, UUID workspaceId, String courseCode) throws IOException;
 
     DocumentResponse upload(MultipartFile file, UUID workspaceId, String courseCode, UUID userId) throws IOException;
+
+    /**
+     * Nhập tài liệu từ URL / YouTube (rag-service tải nội dung, tạo markdown và index).
+     */
+    DocumentResponse importUrl(String url, UUID workspaceId, String courseCode, UUID userId);
+
     DocumentResponse create(DocumentCreateRequest request, UUID workspaceId);
     DocumentResponse getById(UUID id);
     List<DocumentResponse> getByWorkspace(UUID workspaceId, String courseCode, String fileType);

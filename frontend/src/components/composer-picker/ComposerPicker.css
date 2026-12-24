@@ -1,0 +1,67 @@
+/* Màu icon/badge theo từng Studio tool và khung icon tài liệu thật. */
+.skill-picker-item-icon.is-doc {
+    background: var(--surface-card);
+    border: 1px solid var(--border-faint);
+    padding: 2px;
+    color: var(--text-muted);
+}
+
+.skill-picker-item-icon.tone-blue {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-sunken));
+}
+
+.skill-picker-item-icon.tone-amber {
+    color: var(--warning-strong);
+    background: var(--warning-soft);
+}
+
+.skill-picker-item-icon.tone-green {
+    color: var(--success);
+    background: var(--success-soft);
+}
+
+.skill-picker-item-icon.tone-purple {
+    color: var(--violet);
+    background: var(--violet-soft);
+}
+
+.skill-picker-item-icon.tone-rose {
+    color: var(--danger-strong);
+    background: var(--danger-soft);
+}
+
+.skill-picker-item-icon.tone-teal {
+    color: var(--success-strong);
+    background: var(--success-soft);
+}
+
+.skill-picker-badge.tone-blue {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.skill-picker-badge.tone-amber {
+    color: var(--warning-strong);
+    background: var(--warning-soft);
+}
+
+.skill-picker-badge.tone-green {
+    color: var(--success);
+    background: var(--success-soft);
+}
+
+.skill-picker-badge.tone-purple {
+    color: var(--violet);
+    background: var(--violet-soft);
+}
+
+.skill-picker-badge.tone-rose {
+    color: var(--danger-strong);
+    background: var(--danger-soft);
+}
+
+.skill-picker-badge.tone-teal {
+    color: var(--success-strong);
+    background: var(--success-soft);
+}

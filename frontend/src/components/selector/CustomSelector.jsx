@@ -21,16 +21,29 @@ const CustomSelector = ({
     renderPrefix,
     portal = false,
     onOpen,
+    searchable = false,
+    searchPlaceholder = "Tìm...",
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [menuPos, setMenuPos] = useState(null);
     const [openUp, setOpenUp] = useState(false);
+    const [query, setQuery] = useState("");
     const dropdownRef = useRef(null);
     const triggerRef = useRef(null);
     const menuRef = useRef(null);
 
     // Tìm item đang được chọn
     const selectedOption = options.find((opt) => opt.value === value || opt.id === value);
+    const normalizedQuery = query.trim().toLowerCase();
+    const filteredOptions =
+        searchable && normalizedQuery
+            ? options.filter((option) => {
+                  const haystack = `${option.label ?? ""} ${option.description ?? ""} ${
+                      option.value ?? option.id ?? ""
+                  }`.toLowerCase();
+                  return haystack.includes(normalizedQuery);
+              })
+            : options;
 
     const updateMenuPosition = useCallback(() => {
         const rect = triggerRef.current?.getBoundingClientRect();
@@ -108,7 +121,19 @@ const CustomSelector = ({
             className={`custom-select-menu ${portal ? "portal" : ""} ${portal && openUp ? "up" : ""}`}
             style={portal ? menuPos : undefined}
         >
-            {options.map((option) => {
+            {searchable && (
+                <div className="custom-select-search">
+                    <input
+                        type="text"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder={searchPlaceholder}
+                        aria-label={searchPlaceholder}
+                        autoFocus
+                    />
+                </div>
+            )}
+            {filteredOptions.map((option) => {
                 const optValue = option.value !== undefined ? option.value : option.id;
                 const isSelected =
                     selectedOption &&
@@ -119,6 +144,7 @@ const CustomSelector = ({
                         key={optValue}
                         type="button"
                         className={`custom-select-option ${isSelected ? "selected" : ""}`}
+                        title={option.description || option.label}
                         onClick={() => handleSelect(option)}
                     >
                         {option.color && (
@@ -132,6 +158,9 @@ const CustomSelector = ({
                     </button>
                 );
             })}
+            {searchable && filteredOptions.length === 0 && (
+                <div className="custom-select-empty">Không có kết quả</div>
+            )}
         </div>
     );
 
@@ -142,7 +171,10 @@ const CustomSelector = ({
                 type="button"
                 className={`custom-select-trigger ${isOpen ? "open" : ""}`}
                 onClick={() => {
-                    if (!isOpen) onOpen?.();
+                    if (!isOpen) {
+                        onOpen?.();
+                        setQuery("");
+                    }
                     setIsOpen(!isOpen);
                 }}
             >

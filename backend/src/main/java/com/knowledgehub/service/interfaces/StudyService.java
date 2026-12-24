@@ -8,6 +8,7 @@ import com.knowledgehub.dto.response.StudySessionSummaryResponse;
 import com.knowledgehub.dto.response.StudyWorkspaceResponse;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -48,6 +49,30 @@ public interface StudyService {
      * Gửi câu hỏi, trả về notebook đã có câu trả lời của trợ lý.
      */
     StudyWorkspaceResponse sendMessage(UUID ownerId, UUID sessionId, StudyMessageRequest request);
+
+    /**
+     * Lưu phản hồi 👍/👎 cho một câu trả lời của AI ("up" / "down" / rỗng để bỏ).
+     */
+    StudyWorkspaceResponse setMessageFeedback(
+            UUID ownerId, UUID sessionId, UUID messageId, String rating);
+
+    // Học tập: thẻ ghi nhớ (lặp lại ngắt quãng), bài kiểm tra, tiến độ, so sánh tài liệu.
+    List<Map<String, Object>> generateFlashcards(UUID ownerId, UUID sessionId);
+
+    List<Map<String, Object>> listFlashcards(UUID ownerId, UUID workspaceId, boolean dueOnly);
+
+    Map<String, Object> reviewFlashcard(UUID ownerId, UUID cardId, String rating);
+
+    Map<String, Object> setFlashcardLearned(UUID ownerId, UUID cardId, boolean learned);
+
+    List<Map<String, Object>> generateQuiz(UUID ownerId, UUID sessionId);
+
+    Map<String, Object> submitQuiz(
+            UUID ownerId, UUID workspaceId, UUID sessionId, List<Map<String, Object>> items);
+
+    Map<String, Object> getProgress(UUID ownerId, UUID workspaceId);
+
+    Map<String, Object> compareDocuments(UUID ownerId, UUID sessionId);
 
     StudyWorkspaceResponse runTool(UUID ownerId, UUID sessionId, StudyStudioRequest request);
 

@@ -25,6 +25,15 @@ public enum ProviderModel {
             "OpenRouter Free Models Router",
             Kind.CHAT,
             200_000,
+            true),
+    // Model mặc định của Groq (free tier có rate limit); có thể đổi sang model
+    // Groq khác bằng cách truyền model khi chat/PUT provider.
+    GROQ_LLAMA_3_3_70B(
+            ProviderType.GROQ,
+            "llama-3.3-70b-versatile",
+            "Llama 3.3 70B Versatile",
+            Kind.CHAT,
+            131_072,
             true);
 
     public enum Kind {

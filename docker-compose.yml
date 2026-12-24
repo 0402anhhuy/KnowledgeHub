@@ -33,16 +33,18 @@ services:
       UPLOAD__DIRECTORY: /app/data/uploads
       EMBEDDING__CACHE_PATH: /app/data/embedding_cache.sqlite3
       EMBEDDING__PROVIDER: ${EMBEDDING_PROVIDER:-dummy}
-      LLM__PROVIDER: ${LLM_PROVIDER:-huggingface}
-      LLM__MODEL: ${LLM_MODEL:-Qwen/Qwen4-35B-A3B}
+      LLM__PROVIDER: ${LLM_PROVIDER:-openrouter}
+      LLM__MODEL: ${LLM_MODEL:-openrouter/free}
       LLM__API_KEY: ${LLM_API_KEY:-}
-      LLM__BASE_URL: ${LLM_BASE_URL:-https://router.huggingface.co/v1}
+      LLM__BASE_URL: ${LLM_BASE_URL:-https://openrouter.ai/api/v1}
       HF_TOKEN: ${HF_TOKEN:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       SKILLS__ROOT: /app/data/skills
       PROVIDER_CONFIG__ENABLED: "true"
       PROVIDER_CONFIG__BASE_URL: http://spring-backend:8080
       PROVIDER_CONFIG__INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-local-development-rag-internal-token-32}
+      BACKEND__API_KEY: ${RAG_SERVICE_API_KEY:-local-development-rag-service-key-32}
       INGEST__WORKER_ENABLED: "true"
     ports:
       - "8001:8000"
@@ -78,10 +80,11 @@ services:
       APP_STORAGE_UPLOAD_DIR: /app/storage/documents
       HF_TOKEN: ${HF_TOKEN:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      PLATFORM_PROVIDER: ${PLATFORM_PROVIDER:-HUGGINGFACE}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      PLATFORM_PROVIDER: ${PLATFORM_PROVIDER:-OPENROUTER}
       PLATFORM_API_KEY: ${PLATFORM_API_KEY:-}
-      PLATFORM_ENDPOINT_CODE: ${PLATFORM_ENDPOINT_CODE:-HUGGINGFACE_ROUTER}
-      PLATFORM_MODEL: ${PLATFORM_MODEL:-Qwen/Qwen4-35B-A3B}
+      PLATFORM_ENDPOINT_CODE: ${PLATFORM_ENDPOINT_CODE:-OPENROUTER_STANDARD}
+      PLATFORM_MODEL: ${PLATFORM_MODEL:-openrouter/free}
     volumes:
       - backend_storage:/app/storage/documents
     depends_on:

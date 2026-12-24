@@ -45,7 +45,8 @@ public record StudyWorkspaceResponse(
             String sender,
             String text,
             String timestamp,
-            List<Map<String, Object>> citations) {
+            List<Map<String, Object>> citations,
+            String feedback) {
 
     }
 

@@ -1,4 +1,5 @@
 import { buildQuery, request } from "@/api/client.js";
+import { documentApi } from "@/api/documents.js";
 
 // Notebook học tập của tab Conversations (Academy Hub). Mọi endpoint đều trả về
 // đầy đủ StudyWorkspaceResponse để cập nhật cả 3 cột trong một lần.
@@ -51,6 +52,16 @@ export const studyApi = {
             body: JSON.stringify(source),
         }),
 
+    // Nhập URL/YouTube thành tài liệu mới trong workspace rồi gắn làm nguồn chat.
+    importUrlSource: async (sessionId, url, workspaceId) => {
+        const uploaded = await documentApi.importUrl(url, workspaceId, "NOTEBOOK");
+        const document = uploaded?.document || uploaded;
+        return request(`/study/sessions/${sessionId}/sources`, {
+            method: "POST",
+            body: JSON.stringify({ documentId: document.id, checked: true }),
+        });
+    },
+
     removeSource: (sessionId, attachmentId) =>
         request(`/study/sessions/${sessionId}/sources/${attachmentId}`, {
             method: "DELETE",
@@ -74,7 +85,48 @@ export const studyApi = {
                 message,
                 ...(options.provider ? { provider: options.provider } : {}),
                 ...(options.model ? { model: options.model } : {}),
+                ...(options.tutorMode ? { tutorMode: true } : {}),
+                ...(Array.isArray(options.documentIds) && options.documentIds.length > 0
+                    ? { documentIds: options.documentIds }
+                    : {}),
             }),
+            ...(options.signal ? { signal: options.signal } : {}),
+        }),
+
+    generateFlashcards: (sessionId) =>
+        request(`/study/sessions/${sessionId}/flashcards/generate`, { method: "POST" }),
+
+    listFlashcards: (workspaceId, dueOnly = true) =>
+        request(`/study/flashcards${buildQuery({ workspaceId, dueOnly })}`),
+
+    reviewFlashcard: (cardId, rating) =>
+        request(`/study/flashcards/${cardId}/review`, {
+            method: "POST",
+            body: JSON.stringify({ rating }),
+        }),
+
+    setFlashcardLearned: (cardId, learned) =>
+        request(`/study/flashcards/${cardId}/learned?learned=${learned}`, { method: "PATCH" }),
+
+    generateQuiz: (sessionId) =>
+        request(`/study/sessions/${sessionId}/quiz/generate`, { method: "POST" }),
+
+    submitQuiz: (workspaceId, sessionId, items) =>
+        request("/study/quizzes/submit", {
+            method: "POST",
+            body: JSON.stringify({ workspaceId, sessionId, items }),
+        }),
+
+    getProgress: (workspaceId) => request(`/study/progress${buildQuery({ workspaceId })}`),
+
+    compareDocuments: (sessionId) =>
+        request(`/study/sessions/${sessionId}/compare`, { method: "POST" }),
+
+    // Phản hồi 👍/👎 cho câu trả lời AI: rating "up" | "down" | "" (bỏ phản hồi)
+    setMessageFeedback: (sessionId, messageId, rating) =>
+        request(`/study/sessions/${sessionId}/messages/${messageId}/feedback`, {
+            method: "PATCH",
+            body: JSON.stringify({ rating }),
         }),
 
     runStudioTool: (sessionId, tool) =>

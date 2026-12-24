@@ -93,7 +93,12 @@ async function readPayload(response) {
 }
 
 function throwHttpError(response, data) {
-    const error = new Error(data?.message || `Request failed with status ${response.status}`);
+    const message =
+        data?.message ||
+        data?.error ||
+        data?.detail ||
+        `Request failed with status ${response.status}`;
+    const error = new Error(message);
     error.status = response.status;
     throw error;
 }

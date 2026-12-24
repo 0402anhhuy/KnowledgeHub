@@ -38,6 +38,23 @@ public class AcademyDocumentController {
                 .body(documentService.upload(file, workspaceId, courseCode, user.getId()));
     }
 
+    @PostMapping("/import-url")
+    public ResponseEntity<DocumentResponse> importUrl(
+            @AuthenticationPrincipal User user,
+            @Valid @RequestBody ImportUrlRequest request) {
+        workspaceAccess.requireReadAccess(user.getId(), request.workspaceId(), List.of());
+        String courseCode = request.courseCode() == null || request.courseCode().isBlank()
+                ? "GEN"
+                : request.courseCode();
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(documentService.importUrl(request.url(), request.workspaceId(), courseCode, user.getId()));
+    }
+
+    public record ImportUrlRequest(
+            @jakarta.validation.constraints.NotBlank String url,
+            @jakarta.validation.constraints.NotNull UUID workspaceId,
+            String courseCode) {}
+
     @PostMapping
     public ResponseEntity<DocumentResponse> create(
             @AuthenticationPrincipal User user,

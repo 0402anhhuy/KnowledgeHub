@@ -64,8 +64,10 @@ class RAGWorkflow:
         rewrite_cache_ttl_seconds: int = 600,
         grade_batch: bool = False,
         grade_batch_size: int = 5,
+        use_retrieval: bool = True,
     ) -> None:
         self.llm = llm or LLMFactory.create("mock")
+        self.use_retrieval = use_retrieval
         self.prompt_templates = {
             "query_rewrite": (
                 "Rewrite the user's latest question into a self-contained retrieval "
@@ -124,6 +126,11 @@ class RAGWorkflow:
             max_retries=self.max_rewrite_retries,
         )
         llm = self.llm
+        if not self.use_retrieval:
+            # General chat: không có nguồn nào được chọn → bỏ qua rewrite/retrieve/grade.
+            state.rewritten_query = state.question
+            state.status = "ready"
+            return state, llm
         for _attempt in range(self.max_rewrite_retries + 1):
             self._rewrite(state, llm)
             state = retrieve_documents(

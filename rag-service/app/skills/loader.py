@@ -93,7 +93,7 @@ def resolve_skills_root(configured: str | None) -> Path:
         candidates.append(raw)
     else:
         candidates.extend([Path.cwd() / raw, repo_root / raw])
-    candidates.extend([repo_root / "skills", Path("/app/skills")])
+    candidates.extend([repo_root / "skills", repo_root / "rag-service" / "data" / "skills", Path("/app/skills")])
     for candidate in candidates:
         if candidate.is_dir():
             return candidate.resolve()

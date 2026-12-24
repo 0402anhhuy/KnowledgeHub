@@ -39,6 +39,21 @@ def test_blank_history_messages_are_skipped_in_prompt() -> None:
     assert "assistant: " not in prompt
 
 
+def test_agent_request_accepts_provider_model_and_max_steps() -> None:
+    payload = AgentRunRequest.model_validate(
+        {
+            "query": "inspect the project",
+            "provider": "OPENROUTER",
+            "model": "z-ai/glm-5.3:free",
+            "maxSteps": 5,
+        }
+    )
+
+    assert payload.provider == "OPENROUTER"
+    assert payload.model == "z-ai/glm-5.3:free"
+    assert payload.max_steps == 5
+
+
 def test_prompt_omits_history_section_when_all_messages_are_blank() -> None:
     payload = AgentRunRequest.model_validate(
         {

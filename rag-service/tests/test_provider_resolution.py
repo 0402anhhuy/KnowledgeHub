@@ -182,3 +182,30 @@ def test_resolver_falls_back_to_env_provider() -> None:
 
     assert resolution.resolved is False
     assert resolution.provider == "mock"
+
+
+def test_resolver_fallback_uses_requested_openrouter_model(monkeypatch) -> None:
+    from pydantic import SecretStr
+
+    request = FakeRequest(None)
+    settings = request.app.state.settings
+    monkeypatch.setattr(settings, "openrouter_api_key", SecretStr("or-test"))
+    monkeypatch.setattr(
+        settings,
+        "llm",
+        settings.llm.model_copy(
+            update={"provider": "mock", "model": "mock-model", "api_key": SecretStr("")}
+        ),
+    )
+
+    resolution = create_chat_model(
+        request,
+        project_id="project-id",
+        user_id="user-id",
+        provider="OPENROUTER",
+        model="z-ai/glm-5.3:free",
+    )  # type: ignore[arg-type]
+
+    assert resolution.resolved is False
+    assert resolution.provider == "openrouter"
+    assert resolution.model_name == "z-ai/glm-5.3:free"
