@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SidebarCloneRail — clone từ RAG_Chatbot: Menu + Search + tabs + Theme + Account.
+   SidebarRail — Menu + Search + tabs + Theme + Account.
    ========================================================================== */
 .ui-rail {
     --rail-accent: var(--accent);

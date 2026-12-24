@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { LogOut, Menu, Pencil, Search } from "lucide-react";
+import { KeyRound, LogOut, Menu, Pencil, Search } from "lucide-react";
 import ThemePicker from "@/components/theme/ThemePicker.jsx";
 import Modal from "@/components/ui/Modal.jsx";
+import McpTokensModal from "@/features/settings/McpTokensModal.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
 import { usersApi } from "@/api/users.js";
 import { getSessionUser, updateSessionUser } from "@/lib/session";
 import { validateEmail } from "@/lib/validators.js";
 import { getAvatarStyle, getInitials } from "@/components/account/avatar.js";
 import "@/components/account/AccountMenu.css";
-import "./SidebarClone.css";
+import "./SidebarRail.css";
 
 const ROLE_LABELS = { ADMIN: "Admin", USER: "Member" };
 
 /**
- * Bản clone của SidebarRail (RAG_Chatbot) đưa vào RAG_Hub: Menu (collapse /
- * uncollapse), ô Search, danh sách tab (Chat / Sources / Galaxy), ThemePicker
- * và popup Account (sửa hồ sơ + đăng xuất).
+ * Sidebar chính của app: Menu (collapse / uncollapse), ô Search, danh sách tab
+ * (Home / Chat / Sources / Galaxy), ThemePicker và popup Account (sửa hồ sơ +
+ * đăng xuất).
  */
-const SidebarCloneRail = ({
+const SidebarRail = ({
     items = [],
     activeId,
     onSelect,
@@ -31,6 +32,7 @@ const SidebarCloneRail = ({
     const { showToast } = useToast();
     const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
+    const [mcpTokensOpen, setMcpTokensOpen] = useState(false);
     const [user, setUser] = useState(() => getSessionUser());
     const [form, setForm] = useState({ name: "", email: "" });
     const [formError, setFormError] = useState("");
@@ -243,6 +245,18 @@ const SidebarCloneRail = ({
                                 <Pencil size={15} />
                                 <span>Edit profile</span>
                             </button>
+                            <button
+                                type="button"
+                                className="ui-account-item"
+                                role="menuitem"
+                                onClick={() => {
+                                    setIsAccountMenuOpen(false);
+                                    setMcpTokensOpen(true);
+                                }}
+                            >
+                                <KeyRound size={15} />
+                                <span>MCP tokens</span>
+                            </button>
                         </div>
 
                         {onSignOut && (
@@ -350,8 +364,10 @@ const SidebarCloneRail = ({
                     {formError && <p className="account-form-error">{formError}</p>}
                 </form>
             </Modal>
+
+            <McpTokensModal open={mcpTokensOpen} onClose={() => setMcpTokensOpen(false)} />
         </aside>
     );
 };
 
-export default SidebarCloneRail;
+export default SidebarRail;

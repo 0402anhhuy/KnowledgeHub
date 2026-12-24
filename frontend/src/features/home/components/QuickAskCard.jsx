@@ -66,7 +66,7 @@ const QuickAskCard = ({ models = [], onSend }) => {
                                 ref={textareaRef}
                                 id="home-quick-ask-input"
                                 className="home-ask-input"
-                                rows={3}
+                                rows={2}
                                 value={text}
                                 placeholder="Hỏi AI Tutor… Gõ @ để chọn tài liệu, $ để chọn công cụ Studio"
                                 onChange={(event) => setText(event.target.value)}

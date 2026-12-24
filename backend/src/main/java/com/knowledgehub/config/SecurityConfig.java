@@ -1,6 +1,7 @@
 package com.knowledgehub.config;
 
 import com.knowledgehub.security.JwtAuthenticationFilter;
+import com.knowledgehub.security.McpTokenAuthenticationFilter;
 import com.knowledgehub.security.RagServiceApiKeyFilter;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
@@ -22,6 +23,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            McpTokenAuthenticationFilter mcpTokenAuthenticationFilter,
             RagServiceApiKeyFilter ragServiceApiKeyFilter) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -54,6 +56,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(ragServiceApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(mcpTokenAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

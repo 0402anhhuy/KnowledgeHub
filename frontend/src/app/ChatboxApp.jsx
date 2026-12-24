@@ -12,9 +12,9 @@ import { clearSession } from "@/lib/session";
 import Conversation from "@/features/chatbox/conversations/Conversation.jsx";
 import Documents from "@/features/chatbox/documents/Documents.jsx";
 import HomePage from "@/features/home/HomePage.jsx";
-import SidebarCloneRail from "@/features/sidebar-clone/SidebarCloneRail.jsx";
-import GalaxyView from "@/features/sidebar-clone/GalaxyView.jsx";
-import { SIDEBAR_CLONE_NAV } from "@/features/sidebar-clone/nav.js";
+import SidebarRail from "@/features/sidebar/SidebarRail.jsx";
+import { SIDEBAR_NAV } from "@/features/sidebar/nav.js";
+import GalaxyView from "@/features/galaxy/GalaxyView.jsx";
 
 import "@/features/chatbox/Chatbox.css";
 import "@/app/ChatboxApp.css";
@@ -124,8 +124,13 @@ const ChatboxApp = () => {
     );
 
     // Mở chat mới / chat đã chọn / hỏi nhanh xong -> chuyển sang trang Chat.
+    // Nếu HomePage vừa tạo notebook mới thì chuyển luôn sang notebook đó.
     const handleStartChat = useCallback(
-        ({ sessionId = null, prompt = "" } = {}) => {
+        ({ sessionId = null, prompt = "", workspace: nextWorkspace = null } = {}) => {
+            if (nextWorkspace?.id) {
+                setWorkspace(nextWorkspace);
+                setFocusDocumentId(null);
+            }
             setConversationRequest({ sessionId, prompt, id: Date.now() });
             navigate("/chat");
         },
@@ -238,8 +243,8 @@ const ChatboxApp = () => {
                         onClick={() => setIsMobileNavOpen(false)}
                     />
                 )}
-                <SidebarCloneRail
-                    items={SIDEBAR_CLONE_NAV}
+                <SidebarRail
+                    items={SIDEBAR_NAV}
                     activeId={activeTab}
                     onSelect={handleSelectTab}
                     collapsed={isSidebarCollapsed}

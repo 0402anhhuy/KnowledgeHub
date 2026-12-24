@@ -515,6 +515,29 @@ class AgentSettings(BaseModel):
         return value
 
 
+class McpServerSettings(BaseModel):
+    """Một MCP server bên ngoài mà agent có thể gọi tool."""
+
+    name: str = ""
+    transport: Literal["stdio", "http"] = "stdio"
+    command: str = ""
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    url: str = ""
+    headers: dict[str, str] = Field(default_factory=dict)
+    timeout_seconds: float = 20.0
+    allowed_tools: list[str] = Field(default_factory=list)
+    enabled: bool = True
+
+
+class McpSettings(BaseModel):
+    """Cầu nối MCP client cho project agent (mặc định tắt)."""
+
+    enabled: bool = False
+    max_tools: int = 24
+    servers: list[McpServerSettings] = Field(default_factory=list)
+
+
 class BackendSettings(BaseModel):
     """Spring backend that owns the RAG catalog, chunks, and ingest-job state.
 
@@ -571,6 +594,7 @@ class Settings(BaseSettings):
     transcription: TranscriptionSettings = TranscriptionSettings()
     skills: SkillsSettings = SkillsSettings()
     agent: AgentSettings = AgentSettings()
+    mcp: McpSettings = McpSettings()
     backend: BackendSettings = BackendSettings()
     hf_token: SecretStr = SecretStr("")
     openrouter_api_key: SecretStr = SecretStr("")

@@ -340,6 +340,38 @@ public class RagServiceClient {
     }
 
     /**
+     * Tìm đoạn tài liệu liên quan (semantic + sparse) trong workspace.
+     * documentIds rỗng nghĩa là tìm trên toàn bộ tài liệu của workspace.
+     */
+    public Map<String, Object> searchDocuments(
+            String workspaceId,
+            String query,
+            List<String> documentIds,
+            int limit,
+            RagCallContext context) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("query", query);
+        body.put("workspaceId", workspaceId);
+        body.put("limit", limit);
+        if (documentIds != null && !documentIds.isEmpty()) {
+            body.put("documentIds", documentIds);
+        }
+        if (context != null && context.projectId() != null) {
+            body.put("projectId", context.projectId());
+        }
+        if (context != null && context.hasUser()) {
+            body.put("userId", context.userId());
+        }
+        return execute(() -> requireBody(client.post()
+                .uri("/api/v1/retrieval/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .headers(principalHeaders(context))
+                .body(body)
+                .retrieve()
+                .body(MAP_TYPE)));
+    }
+
+    /**
      * So sánh nhiều tài liệu: rag-service trả về bảng JSON (columns + rows).
      */
     public Map<String, Object> compareDocuments(

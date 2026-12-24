@@ -7,3 +7,4 @@ export * from "@/api/study.js";
 export * from "@/api/academyProjects.js";
 export * from "@/api/providers.js";
 export * from "@/api/skills.js";
+export * from "@/api/mcp.js";

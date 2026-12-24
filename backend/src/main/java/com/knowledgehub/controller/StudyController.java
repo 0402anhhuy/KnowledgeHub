@@ -2,6 +2,7 @@ package com.knowledgehub.controller;
 
 import com.knowledgehub.dto.request.StudyMessageRequest;
 import com.knowledgehub.dto.request.StudyNoteRequest;
+import com.knowledgehub.dto.request.StudySearchRequest;
 import com.knowledgehub.dto.request.StudySessionRequest;
 import com.knowledgehub.dto.request.StudySourceRequest;
 import com.knowledgehub.dto.request.StudyStudioRequest;
@@ -17,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -58,6 +60,17 @@ public class StudyController {
             @AuthenticationPrincipal User user,
             @RequestParam UUID workspaceId) {
         return ResponseEntity.ok(studyService.listSessions(user.getId(), workspaceId));
+    }
+
+    /**
+     * Tìm đoạn tài liệu liên quan trong notebook — dùng cho MCP server và tìm
+     * kiếm nguồn (không tạo session, không ghi dữ liệu).
+     */
+    @PostMapping("/search")
+    public ResponseEntity<Map<String, Object>> searchSources(
+            @AuthenticationPrincipal User user,
+            @Valid @RequestBody StudySearchRequest request) {
+        return ResponseEntity.ok(studyService.searchSources(user.getId(), request));
     }
 
     @PostMapping("/sessions")

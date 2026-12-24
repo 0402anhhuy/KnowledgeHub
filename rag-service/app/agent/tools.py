@@ -31,6 +31,7 @@ class ToolContext:
     allow_write: bool = True
     max_result_chars: int = 12000
     max_read_chars: int = 64000
+    mcp_manager: Any | None = None
 
 
 @dataclass(slots=True)
@@ -379,6 +380,27 @@ def canonical_tool_name(name: str) -> str:
 def execute_tool(name: str, arguments: str | dict[str, Any] | None, context: ToolContext) -> ToolOutcome:
     """Validate arguments and run one workspace tool without raising."""
     canonical = canonical_tool_name(name)
+    if canonical.startswith("mcp__"):
+        manager = context.mcp_manager
+        if manager is None:
+            return ToolOutcome(False, f"Tool execution failed: MCP is not enabled ('{name}')", {})
+        try:
+            if isinstance(arguments, str):
+                parsed = json.loads(arguments or "{}")
+            elif arguments is None:
+                parsed = {}
+            else:
+                parsed = arguments
+            if not isinstance(parsed, dict):
+                raise ToolError("arguments must be a JSON object")
+            success, output, meta = manager.call_tool(canonical, parsed)
+        except (ToolError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            return ToolOutcome(False, f"Tool execution failed: {exc}", {})
+        return ToolOutcome(
+            success,
+            _truncate_middle(output, context.max_result_chars),
+            meta or {},
+        )
     handler = _HANDLERS.get(canonical)
     if handler is None:
         return ToolOutcome(False, f"Tool execution failed: unknown tool '{name}'", {})

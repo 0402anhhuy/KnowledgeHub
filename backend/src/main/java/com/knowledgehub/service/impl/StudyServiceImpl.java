@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.knowledgehub.dto.request.StudyMessageRequest;
+import com.knowledgehub.dto.request.StudySearchRequest;
 import com.knowledgehub.dto.request.StudyNoteRequest;
 import com.knowledgehub.dto.request.StudySourceRequest;
 import com.knowledgehub.dto.request.StudyStudioRequest;
@@ -625,6 +626,39 @@ public class StudyServiceImpl implements StudyService {
         map.put("lastReviewedAt", card.getLastReviewedAt() == null ? null : card.getLastReviewedAt().toString());
         map.put("lastRating", card.getLastRating());
         return map;
+    }
+
+    @Override
+    public Map<String, Object> searchSources(UUID ownerId, StudySearchRequest request) {
+        UUID workspaceId = request.workspaceId();
+        List<UUID> documentIds = request.documentIds() == null ? List.of() : request.documentIds();
+        workspaceAccess.requireReadAccess(ownerId, workspaceId, documentIds);
+        int limit = request.limit() == null ? 8 : Math.max(1, Math.min(50, request.limit()));
+        RagCallContext context = RagCallContext.of(ownerId, null, workspaceId);
+        Map<String, Object> response = ragServiceClient.searchDocuments(
+                workspaceId.toString(),
+                request.query(),
+                documentIds.stream().map(UUID::toString).toList(),
+                limit,
+                context);
+        List<Map<String, Object>> results = new ArrayList<>();
+        if (response.get("data") instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> raw) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    raw.forEach((key, value) -> row.put(String.valueOf(key), value));
+                    results.add(row);
+                }
+            }
+        }
+        if (results.size() > limit) {
+            results = new ArrayList<>(results.subList(0, limit));
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("workspaceId", workspaceId);
+        payload.put("query", request.query());
+        payload.put("results", results);
+        return payload;
     }
 
     @Override

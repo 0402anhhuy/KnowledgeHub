@@ -48,6 +48,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
+        // Token MCP (rhmcp_...) được xử lý bởi McpTokenAuthenticationFilter.
+        if (authorization.startsWith("Bearer " + McpTokenAuthenticationFilter.TOKEN_PREFIX)) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         User user;
         try {

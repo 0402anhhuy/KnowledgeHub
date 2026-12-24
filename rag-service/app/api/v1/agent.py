@@ -325,6 +325,19 @@ async def agent_stream(
         trace = _Trace()
         answer_parts: list[str] = []
 
+        # MCP client (tuỳ chọn): nạp tool từ các MCP server bên ngoài nếu bật.
+        mcp_manager = getattr(request.app.state, "mcp_manager", None)
+        mcp_specs: list[dict[str, Any]] = []
+        if mcp_manager is not None and getattr(mcp_manager, "enabled", False):
+            try:
+                await asyncio.to_thread(mcp_manager.ensure_discovered)
+                mcp_specs = mcp_manager.tool_schemas()
+            except Exception:  # noqa: BLE001 - MCP is optional, never block chat
+                logger.exception("mcp_discovery_failed")
+                mcp_specs = []
+            tool_context.mcp_manager = mcp_manager
+        agent_tool_specs = [*TOOL_SPECS, *mcp_specs]
+
         yield _sse(
             "metadata",
             {
@@ -333,7 +346,7 @@ async def agent_stream(
                 "model": resolution.model_name,
                 "skills": [skill.id for skill in skills],
                 "toolCapable": tool_capable,
-                "tools": [spec["function"]["name"] for spec in TOOL_SPECS] if tool_capable else [],
+                "tools": [spec["function"]["name"] for spec in agent_tool_specs] if tool_capable else [],
                 "request_id": request_id_context.get(),
             },
         )
@@ -458,6 +471,7 @@ async def agent_stream(
             messages=agent_messages,
             tool_context=tool_context,
             max_steps=max_steps,
+            tools=agent_tool_specs,
         )
         try:
             while True:

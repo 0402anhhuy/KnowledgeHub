@@ -399,8 +399,8 @@
 .home-ask-input {
     width: 100%;
     box-sizing: border-box;
-    min-height: 96px;
-    padding: 10px 10px 6px;
+    min-height: 56px;
+    padding: 10px 10px 4px;
     border: none;
     border-radius: 8px;
     background-color: transparent;
@@ -457,11 +457,16 @@
 }
 
 .home-ask--universe .home-model-selector .custom-select-trigger {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 10px;
     border-color: var(--ask-border);
+    border-radius: 999px;
     background-color: var(--ask-surface);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     color: var(--ask-text);
+    font-size: 0.75rem;
 }
 
 .home-ask--universe .home-model-selector .custom-select-trigger:hover,

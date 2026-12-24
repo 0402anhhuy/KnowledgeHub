@@ -133,6 +133,26 @@ agent:
   max_read_chars: 64000
   allow_write: true
 
+# MCP client cho AI Tutor / agent (mặc định tắt). Bật bằng MCP__ENABLED=true
+# hoặc thêm servers bên dưới. Ví dụ:
+# mcp:
+#   enabled: true
+#   servers:
+#     - name: web-search
+#       transport: http
+#       url: http://127.0.0.1:9001/mcp
+#       headers:
+#         Authorization: "Bearer ${WEB_SEARCH_TOKEN}"
+#     - name: anki
+#       transport: stdio
+#       command: npx
+#       args: ["-y", "anki-mcp"]
+#       allowed_tools: ["list_decks", "create_notes"]
+mcp:
+  enabled: false
+  max_tools: 24
+  servers: []
+
 ingest:
   worker_timeout_seconds: 300
   max_attempts: 3

@@ -20,6 +20,7 @@ from app.core.metrics import METRICS, MetricsMiddleware
 from app.core.middleware import RequestContextMiddleware
 from app.core.ratelimit import MemoryRateLimitStore, RateLimitMiddleware, RateLimitStore, RedisRateLimitStore
 from app.core.runtime import WorkGate
+from app.mcp import McpManager
 from app.rag.embedding_cache import EmbeddingCache
 from app.rag.factories.embedding_factory import EmbeddingFactory
 from app.rag.ingest_service import DurableIngestQueue
@@ -135,6 +136,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 asyncio.create_task(worker.run(stop_worker)) if resolved_settings.ingest.worker_enabled else None
             )
             provider_config = ProviderConfigClient(resolved_settings.provider_config)
+            mcp_manager = McpManager.from_settings(resolved_settings.mcp)
+            app.state.mcp_manager = mcp_manager
             app.state.backend = registry
             app.state.provider_config = provider_config
             app.state.ingest_queue = queue
@@ -157,6 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if embedding_cache is not None:
                     embedding_cache.close()
                 provider_config.close()
+                await asyncio.to_thread(mcp_manager.close)
         finally:
             app.state.ready = False
             await asyncio.to_thread(registry.close)

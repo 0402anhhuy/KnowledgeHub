@@ -2,6 +2,7 @@ package com.knowledgehub.service.interfaces;
 
 import com.knowledgehub.dto.request.StudyMessageRequest;
 import com.knowledgehub.dto.request.StudyNoteRequest;
+import com.knowledgehub.dto.request.StudySearchRequest;
 import com.knowledgehub.dto.request.StudySourceRequest;
 import com.knowledgehub.dto.request.StudyStudioRequest;
 import com.knowledgehub.dto.response.StudySessionSummaryResponse;
@@ -71,6 +72,9 @@ public interface StudyService {
             UUID ownerId, UUID workspaceId, UUID sessionId, List<Map<String, Object>> items);
 
     Map<String, Object> getProgress(UUID ownerId, UUID workspaceId);
+
+    /** Tìm các đoạn tài liệu liên quan trong notebook (proxy rag-service retrieval). */
+    Map<String, Object> searchSources(UUID ownerId, StudySearchRequest request);
 
     Map<String, Object> compareDocuments(UUID ownerId, UUID sessionId);
 

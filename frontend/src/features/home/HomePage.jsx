@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { documentApi, providerApi, studyApi } from "@/api";
+import { academyProjectApi } from "@/api/academyProjects.js";
 import { useToast } from "@/context/ToastContext.jsx";
 import { useAsyncData } from "@/hooks/useAsyncData.js";
 import { getSessionUser } from "@/lib/session";
@@ -210,15 +211,24 @@ const HomePage = ({ workspace, onStartChat, onOpenSources }) => {
     const handleAsk = async (prompt, modelValue) => {
         if (!workspaceId) return false;
         try {
-            const created = await studyApi.createSession(
-                workspaceId,
-                titleFromPrompt(prompt),
-            );
+            const title = titleFromPrompt(prompt);
+            // Hỏi nhanh luôn mở một notebook mới, không cần nguồn tài liệu sẵn có.
+            const notebook = await academyProjectApi.create({
+                name: title,
+                description: "Notebook mới từ Hỏi nhanh",
+                iconKey: "book-open",
+                color: "#3B82F6",
+            });
+            const nextWorkspaceId = notebook?.id;
+            if (!nextWorkspaceId) throw new Error("Không tạo được notebook mới.");
+
+            const created = await studyApi.createSession(nextWorkspaceId, title);
             const sessionId = created?.sessionId || created?.id || null;
             if (!sessionId) throw new Error("Không tạo được chat mới.");
+
             const { provider, model } = parseModelValue(modelValue);
             await studyApi.sendMessage(sessionId, prompt, { provider, model });
-            onStartChat?.({ sessionId });
+            onStartChat?.({ sessionId, workspace: notebook });
             return true;
         } catch (err) {
             showToast(err.message || "Không gửi được câu hỏi.", "error");
