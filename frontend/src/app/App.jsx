@@ -1,11 +1,14 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from "react-router-dom";
-import { useCallback } from "react";
-import Login from "@/features/auth/Login.jsx";
-import Register from "@/features/auth/Register.jsx";
-import ChatboxApp from "@/app/ChatboxApp.jsx";
+import { lazy, useCallback } from "react";
+import ChunkBoundary from "@/components/ui/ChunkBoundary.jsx";
 import TooltipLayer from "@/components/ui/TooltipLayer.jsx";
 import { getSessionUser } from "@/lib/session";
 import { useSessionKeepAlive } from "@/hooks/useSessionKeepAlive.js";
+
+// Trang được tách chunk theo route: chỉ tải khi người dùng mở trang đó.
+const Login = lazy(() => import("@/features/auth/Login.jsx"));
+const Register = lazy(() => import("@/features/auth/Register.jsx"));
+const ChatboxApp = lazy(() => import("@/app/ChatboxApp.jsx"));
 
 /** Chỉ cho vào app khi đã đăng nhập; chưa có phiên thì về trang login. */
 function RequireAuth({ children }) {
@@ -34,18 +37,20 @@ function App() {
 
     return (
         <>
-            <Routes>
-                <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
-                <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+            <ChunkBoundary label="Đang mở trang…">
+                <Routes>
+                    <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+                    <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
 
-                {/* Sidebar + các màn hình: Home, Chat, Sources và Galaxy tài liệu. */}
-                <Route path="/" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
-                <Route path="/chat" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
-                <Route path="/sources" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
-                <Route path="/galaxy" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
+                    {/* Sidebar + các màn hình: Home, Chat, Sources và Galaxy tài liệu. */}
+                    <Route path="/" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
+                    <Route path="/chat" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
+                    <Route path="/sources" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
+                    <Route path="/galaxy" element={<RequireAuth><ChatboxApp /></RequireAuth>} />
 
-                <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+            </ChunkBoundary>
 
             {/* Nâng cấp mọi `title` / `data-tooltip` thành tooltip của app. */}
             <TooltipLayer />

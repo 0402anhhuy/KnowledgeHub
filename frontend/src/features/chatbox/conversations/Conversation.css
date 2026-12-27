@@ -159,7 +159,29 @@
 
 /* --- CỘT TRÁI: CÔNG CỤ STUDIO --- */
 .left-tools-panel {
+    padding: 0;
+    gap: 0;
+}
+
+/* Khung cuộn tự vẽ cho toàn bộ cột trái (Chats + Studio + Tiến độ + Ghi chú):
+   nội dung dài hơn chiều cao cột thì cuộn bằng thanh cuộn custom thay vì bị cắt. */
+.left-tools-scroll {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.left-tools-scroll .custom-scroll-viewport {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     padding: 12px;
+    box-sizing: border-box;
+}
+
+.left-tools-scroll .custom-scroll-content {
+    display: flex;
+    flex-direction: column;
     gap: 12px;
 }
 
@@ -227,13 +249,12 @@
 }
 
 .saved-notes-subcontainer {
-    flex: 1;
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: 8px;
     border-top: 1px solid var(--surface-sunken-2);
     padding-top: 10px;
-    overflow: hidden;
     min-height: 0;
 }
 
@@ -268,13 +289,9 @@
 }
 
 .notes-list-scroll {
-    flex: 1;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding-right: 2px;
-    min-height: 0;
 }
 
 .note-item-tile {
@@ -1211,6 +1228,25 @@
     background-color: var(--success-soft);
 }
 
+.source-card-item.is-processing {
+    cursor: progress;
+    opacity: 0.85;
+}
+
+.source-ingest-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.source-ingest-status.is-processing {
+    color: var(--warning-deep);
+}
+
+.source-ingest-status.is-failed {
+    color: var(--danger-strong);
+}
+
 .source-icon-wrap {
     display: grid;
     place-items: center;
@@ -1498,8 +1534,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    max-height: 150px;
-    overflow-y: auto;
 }
 
 .chat-session-item {
@@ -3089,6 +3123,10 @@
     padding: 20px 24px 6px;
     scroll-behavior: smooth;
     scrollbar-width: thin;
+    /* Giữ chỗ scrollbar cố định để chiều rộng content không đổi giữa lúc
+       cuộn hay không — khung lỗi trong luồng luôn thẳng hàng với khung nhập
+       prompt bên dưới. */
+    scrollbar-gutter: stable;
 }
 
 .chat-stage-inner {
@@ -4038,14 +4076,14 @@
 /* ---------- Composer dock ---------- */
 .chat-bottom-dock {
     position: relative;
-    padding: 6px 24px 12px;
+    padding: 6px calc(24px + var(--chat-scrollbar-w, 0px)) 12px 24px;
     background: linear-gradient(180deg, transparent, var(--surface-card) 28%);
     gap: 6px;
 }
 
 .chat-bottom-dock .skill-picker-anchor {
     left: 24px;
-    right: 24px;
+    right: calc(24px + var(--chat-scrollbar-w, 0px));
     max-width: 760px;
 }
 
@@ -4250,12 +4288,12 @@
     }
 
     .chat-bottom-dock {
-        padding: 6px 16px 10px;
+        padding: 6px calc(16px + var(--chat-scrollbar-w, 0px)) 10px 16px;
     }
 
     .chat-bottom-dock .skill-picker-anchor {
         left: 16px;
-        right: 16px;
+        right: calc(16px + var(--chat-scrollbar-w, 0px));
     }
 }
 
@@ -4293,7 +4331,7 @@
     }
 
     .chat-bottom-dock {
-        padding: 4px 10px 8px;
+        padding: 4px calc(12px + var(--chat-scrollbar-w, 0px)) 8px 12px;
     }
 
     .chat-bottom-dock .chat-prompt-card {
@@ -4301,8 +4339,8 @@
     }
 
     .chat-bottom-dock .skill-picker-anchor {
-        left: 10px;
-        right: 10px;
+        left: 12px;
+        right: calc(12px + var(--chat-scrollbar-w, 0px));
     }
 
     .composer-model-selector .custom-select-trigger {

@@ -116,7 +116,10 @@ export async function request(endpoint, options = {}) {
             ...options.headers,
         };
         if (isFormData) delete headers["Content-Type"];
-        return fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+        // Chuyển các option còn lại (đặc biệt `signal` — AbortController) xuống
+        // fetch để nút Dừng / đăng xuất hủy được request đang chạy thật sự.
+        const { headers: _ignoredHeaders, ...restOptions } = options;
+        return fetch(`${API_BASE_URL}${endpoint}`, { ...restOptions, headers });
     };
 
     let response = await send();

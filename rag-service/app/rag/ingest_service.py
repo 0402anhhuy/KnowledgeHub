@@ -107,6 +107,19 @@ class DurableIngestQueue:
             return None
         return self._to_job(record) if record is not None else None
 
+    def mark_needs_ocr(self, job_id: str, error: str) -> IngestJob | None:
+        """Terminal state for scanned PDFs: retrying will not help, so stop here."""
+        try:
+            record = self.registry.update_job(
+                job_id,
+                status="failed",
+                progress=0.0,
+                error=error,
+            )
+        except BackendNotFound:
+            return None
+        return self._to_job(record) if record is not None else None
+
     def delete_job(self, job_id: str) -> IngestJob | None:
         try:
             record = self.registry.update_job(

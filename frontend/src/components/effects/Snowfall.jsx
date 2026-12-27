@@ -91,6 +91,17 @@ const Snowfall = ({ className = "" }) => {
             rafId = window.requestAnimationFrame(tick);
         };
 
+        const stop = () => {
+            if (rafId) window.cancelAnimationFrame(rafId);
+            rafId = 0;
+        };
+
+        // Tạm dừng vòng lặp khi tab bị ẩn để không đốt CPU vô ích.
+        const onVisibilityChange = () => {
+            if (document.hidden) stop();
+            else start();
+        };
+
         const resizeObserver = new ResizeObserver(resize);
         resizeObserver.observe(host);
 
@@ -104,12 +115,14 @@ const Snowfall = ({ className = "" }) => {
         });
 
         window.addEventListener("resize", resize);
+        document.addEventListener("visibilitychange", onVisibilityChange);
         resize();
-        start();
+        if (!document.hidden) start();
 
         return () => {
-            window.cancelAnimationFrame(rafId);
+            stop();
             window.removeEventListener("resize", resize);
+            document.removeEventListener("visibilitychange", onVisibilityChange);
             resizeObserver.disconnect();
             themeObserver.disconnect();
         };

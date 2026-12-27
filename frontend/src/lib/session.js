@@ -90,6 +90,11 @@ export const clearSession = () => {
     } catch {
         /* ignore */
     }
+    // Báo cho các phần đang chạy nền (vd ChatStreamContext) biết phiên đã kết
+    // thúc để hủy request/stream và xoá state chat.
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("rag:session-cleared"));
+    }
 };
 
 /** Có phiên đăng nhập hay không (để biết khi nào cần redirect về /login). */

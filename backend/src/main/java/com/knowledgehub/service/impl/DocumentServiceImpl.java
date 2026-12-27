@@ -61,11 +61,19 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public DocumentResponse upload(MultipartFile file, UUID workspaceId, String courseCode) throws IOException {
-        return upload(file, workspaceId, courseCode, null);
+        return upload(file, workspaceId, courseCode, null, null);
     }
 
     @Override
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public DocumentResponse upload(MultipartFile file, UUID workspaceId, String courseCode, UUID userId) throws IOException {
+        return upload(file, workspaceId, courseCode, userId, null);
+    }
+
+    @Override
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public DocumentResponse upload(
+            MultipartFile file, UUID workspaceId, String courseCode, UUID userId, UUID sessionId) throws IOException {
         Workspace workspace = workspaceRepository.findById(workspaceId)
                 .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
 
@@ -115,18 +123,26 @@ public class DocumentServiceImpl implements DocumentService {
 
         Document savedDocument = documentRepository.save(document);
         try {
-            int chunkCount = ragServiceClient.indexDocument(
+            Integer chunkCount = ragServiceClient.indexDocumentAsync(
                     file.getBytes(),
                     originalFilename,
                     workspaceId.toString(),
                     savedDocument.getId().toString(),
                     document.getCourseCode(),
+                    sessionId,
                     RagCallContext.of(userId, null, workspaceId));
-            savedDocument.setChunkCount(chunkCount);
-            savedDocument.setStatus(DocumentStatus.READY);
+            // null = rag-service đã nhận (202) và đang index nền: giữ PROCESSING,
+            // UI sẽ poll /api/documents/{id}/ingest-status để cập nhật tiến trình.
+            savedDocument.setStatus(chunkCount == null ? DocumentStatus.PROCESSING : DocumentStatus.READY);
+            if (chunkCount != null) {
+                savedDocument.setChunkCount(chunkCount);
+            }
             documentRepository.save(savedDocument);
         } catch (ResponseStatusException exception) {
-            savedDocument.setStatus(DocumentStatus.FAILED);
+            DocumentStatus failureStatus = exception.getStatusCode().value() == HttpStatus.UNPROCESSABLE_ENTITY.value()
+                    ? DocumentStatus.NEEDS_OCR
+                    : DocumentStatus.FAILED;
+            savedDocument.setStatus(failureStatus);
             documentRepository.save(savedDocument);
             throw exception;
         } catch (IOException exception) {
@@ -283,6 +299,28 @@ public class DocumentServiceImpl implements DocumentService {
 
         Document updatedDocument = documentRepository.save(document);
         return mapToCustomResponse(updatedDocument);
+    }
+
+    @Override
+    public void syncIngestStatus(UUID id, String ragStatus, Integer chunkCount) {
+        Document document = documentRepository.findById(id).orElse(null);
+        if (document == null) return;
+        String status = ragStatus == null ? "" : ragStatus.trim().toLowerCase(Locale.ROOT);
+        switch (status) {
+            case "done", "ready" -> {
+                document.setStatus(DocumentStatus.READY);
+                if (chunkCount != null) document.setChunkCount(chunkCount);
+            }
+            case "needs_ocr" -> document.setStatus(DocumentStatus.NEEDS_OCR);
+            case "failed" -> document.setStatus(DocumentStatus.FAILED);
+            default -> {
+                // queued/processing: giữ nguyên trạng thái đang xử lý
+                if (document.getStatus() != DocumentStatus.NEEDS_OCR) {
+                    document.setStatus(DocumentStatus.PROCESSING);
+                }
+            }
+        }
+        documentRepository.save(document);
     }
 
     @Override

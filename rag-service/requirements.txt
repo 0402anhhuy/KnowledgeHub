@@ -4,6 +4,9 @@
 # faiss-cpu>=1.11,<2
 fastapi>=0.115,<1
 pydantic-settings>=2.6,<3
+# Lightweight CPU-only document parsing: LiteParse (PDF -> markdown, OCR off) + MarkItDown (Office -> markdown)
+liteparse>=0.7,<1
+markitdown[docx,pptx,xlsx]>=0.1,<1
 pypdf>=5,<7
 python-docx>=1.1,<2
 openpyxl>=3.1,<4

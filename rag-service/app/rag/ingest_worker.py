@@ -16,11 +16,13 @@ from pathlib import Path
 
 from app.core.backend_client import BackendNotFound, BackendRegistry
 from app.core.metrics import METRICS
+from app.rag.doc_parsing import DocumentParseError, NeedsOCRError, parse_document
 from app.rag.embedding_cache import EmbeddingCache
 from app.rag.factories.embedding_factory import EmbeddingModel
-from app.rag.hashing import fingerprint_text
+from app.rag.hashing import fingerprint_text, make_chunk_id
+from app.rag.heading_chunker import DEFAULT_MAX_CHARS, chunk_markdown
 from app.rag.ingest_service import DurableIngestQueue
-from app.rag.ingestion import build_document_chunks
+from app.rag.ingestion import build_document_chunks, uses_markdown_pipeline
 from app.rag.retrievers.bm25 import BM25Index
 from app.rag.stores.base import VectorStorePort
 from app.rag.types import DocumentChunk, VectorRecord
@@ -169,33 +171,66 @@ class DocumentIngestWorker:
             return
 
         await self._set_status(document_id, "processing")
+        await self._set_progress(document_id, job_id, 0.05)
         started = time.perf_counter()
         try:
-            chunks = await asyncio.to_thread(
-                build_document_chunks,
-                document["sourcePath"],
-                document_id=document_id,
-                filename=document["fileName"],
-                chunk_size=self.settings.retrieval.chunk_size,
-                chunk_overlap=self.settings.retrieval.chunk_overlap,
-                workspace_id=document.get("workspaceId"),
-                chunk_unit=self.settings.retrieval.chunk_unit,
-                chunk_size_tokens=self.settings.retrieval.chunk_size_tokens,
-                chunk_overlap_tokens=self.settings.retrieval.chunk_overlap_tokens,
-                min_chunk_tokens=self.settings.retrieval.min_chunk_tokens,
-                index_version=self.settings.retrieval.index_version,
+            source_path = document["sourcePath"]
+            chunks, parse_ms, chunk_ms = await self._parse_and_chunk(
+                source_path, document_id=document_id, document=document
             )
+            await self._set_progress(document_id, job_id, 0.25)
             await asyncio.to_thread(self.registry.replace_chunks, document_id, chunk_payload(chunks))
             await self._set_status(document_id, "processing", chunk_count=len(chunks))
+            await self._set_progress(document_id, job_id, 0.30)
+            embed_started = time.perf_counter()
             vectors = await asyncio.to_thread(self._embed_chunks, chunks)
+            embed_ms = (time.perf_counter() - embed_started) * 1000
+            await self._set_progress(document_id, job_id, 0.95)
             await asyncio.to_thread(self._index_document, document_id, chunks, vectors)
             completed = await asyncio.to_thread(
                 self.queue.mark_succeeded, job_id, total_chunks=len(chunks))
             if completed is not None and completed.status == "succeeded":
                 await self._set_status(document_id, "ready", chunk_count=len(chunks))
+            # Không gọi _set_progress ở đây: nó PATCH job với status="running",
+            # sẽ ghi đè trạng thái "succeeded" vừa ghi và khiến job kẹt RUNNING
+            # mãi mãi (progress=1) → ingest-status luôn trả "processing" → FE
+            # poll vô hạn và document không bao giờ chuyển READY (409).
+            # mark_succeeded đã đặt progress=1.0 rồi.
+            total_ms = (time.perf_counter() - started) * 1000
             METRICS.inc("rag_ingest_jobs_total", labels={"status": "succeeded"})
-            METRICS.observe("rag_ingest_job_duration_seconds", time.perf_counter() - started)
+            METRICS.observe("rag_ingest_job_duration_seconds", total_ms / 1000)
             METRICS.observe("rag_ingest_chunks", len(chunks))
+            logger.info(
+                "ingest_timing",
+                extra={"extra_fields": {
+                    "document_id": document_id,
+                    "job_id": job_id,
+                    "file_name": document.get("fileName"),
+                    "chunk_count": len(chunks),
+                    "parse_ms": round(parse_ms, 1),
+                    "chunk_ms": round(chunk_ms, 1),
+                    "embed_ms": round(embed_ms, 1),
+                    "total_ms": round(total_ms, 1),
+                }},
+            )
+        except NeedsOCRError as exc:
+            # Scanned PDF: do not retry and do not report done.
+            METRICS.inc("rag_ingest_jobs_total", labels={"status": "needs_ocr"})
+            await asyncio.to_thread(self.queue.mark_needs_ocr, job_id, str(exc))
+            try:
+                await self._set_status(document_id, "needs_ocr", error=str(exc))
+            except BackendNotFound:
+                return
+            logger.warning(
+                "document_needs_ocr",
+                extra={"extra_fields": {
+                    "document_id": document_id,
+                    "job_id": job_id,
+                    "file_name": document.get("fileName"),
+                    "pages": exc.pages,
+                    "text_pages": exc.text_pages,
+                }},
+            )
         except BackendNotFound:
             # The document was deleted while it was being indexed: nothing to report.
             METRICS.inc("rag_ingest_jobs_total", labels={"status": "deleted"})
@@ -210,12 +245,113 @@ class DocumentIngestWorker:
                 await self._set_status(document_id, document_status, error=str(exc))
             except BackendNotFound:
                 return
+            logger.warning(
+                "document_ingest_failed",
+                extra={"extra_fields": {
+                    "document_id": document_id,
+                    "job_id": job_id,
+                    "file_name": document.get("fileName"),
+                    "error": str(exc),
+                }},
+            )
             if document_status == "failed":
                 logger.exception(
                     "document_ingest_failed",
                     extra={"extra_fields": {
                         "document_id": document_id, "job_id": job_id}},
                 )
+
+    async def _parse_and_chunk(
+        self,
+        source_path: str,
+        *,
+        document_id: str,
+        document: dict[str, object],
+    ) -> tuple[list[DocumentChunk], float, float]:
+        """Parse + chunk an uploaded file in a worker thread with timing.
+
+        PDF/Office files go through the Markdown parser + heading chunker so
+        parse time and chunk time can be reported independently.
+        """
+        started_parse = time.perf_counter()
+        if uses_markdown_pipeline(source_path):
+            try:
+                pages = await asyncio.to_thread(parse_document, source_path)
+            except NeedsOCRError:
+                raise
+            parse_ms = (time.perf_counter() - started_parse) * 1000
+            started_chunk = time.perf_counter()
+            parsed = await asyncio.to_thread(
+                chunk_markdown,
+                pages,
+                max_chars=DEFAULT_MAX_CHARS,
+            )
+            chunk_ms = (time.perf_counter() - started_chunk) * 1000
+            if not parsed:
+                raise DocumentParseError("document contains no extractable text")
+            chunks: list[DocumentChunk] = []
+            for parse_chunk in parsed:
+                content = parse_chunk.text.strip()
+                if not content:
+                    continue
+                chunk_index = len(chunks)
+                metadata: dict[str, object] = {
+                    "filename": document.get("fileName"),
+                    "index_version": self.settings.retrieval.index_version,
+                    "headings": list(parse_chunk.headings),
+                }
+                if document.get("workspaceId") is not None:
+                    metadata["workspace_id"] = document.get("workspaceId")
+                if parse_chunk.section_path:
+                    metadata["section_path"] = parse_chunk.section_path
+                chunks.append(
+                    DocumentChunk(
+                        chunk_id=make_chunk_id(document_id, chunk_index, content),
+                        document_id=document_id,
+                        content=content,
+                        chunk_index=chunk_index,
+                        page_number=parse_chunk.page,
+                        section_path=parse_chunk.section_path,
+                        checksum=fingerprint_text(content),
+                        metadata=metadata,
+                    )
+                )
+            if not chunks:
+                raise DocumentParseError("document contains no extractable text")
+            return chunks, parse_ms, chunk_ms
+
+        started_chunk = time.perf_counter()
+        chunks = await asyncio.to_thread(
+            build_document_chunks,
+            source_path,
+            document_id=document_id,
+            filename=str(document.get("fileName") or ""),
+            chunk_size=self.settings.retrieval.chunk_size,
+            chunk_overlap=self.settings.retrieval.chunk_overlap,
+            workspace_id=document.get("workspaceId"),
+            chunk_unit=self.settings.retrieval.chunk_unit,
+            chunk_size_tokens=self.settings.retrieval.chunk_size_tokens,
+            chunk_overlap_tokens=self.settings.retrieval.chunk_overlap_tokens,
+            min_chunk_tokens=self.settings.retrieval.min_chunk_tokens,
+            index_version=self.settings.retrieval.index_version,
+        )
+        chunk_ms = (time.perf_counter() - started_chunk) * 1000
+        return chunks, 0.0, chunk_ms
+
+    async def _set_progress(self, document_id: str, job_id: str, progress: float) -> None:
+        """Best-effort progress update so the UI bar can advance during ingest."""
+        try:
+            await asyncio.to_thread(
+                self.registry.update_job,
+                job_id,
+                status="running",
+                progress=progress,
+                error=None,
+            )
+        except Exception:  # noqa: BLE001 - progress is non-critical
+            logger.debug("ingest_progress_update_failed", extra={"extra_fields": {
+                "document_id": document_id, "job_id": job_id, "progress": progress,
+            }})
 
     async def _set_status(
         self,

@@ -33,7 +33,8 @@ public record StudyWorkspaceResponse(
             String type,
             String size,
             boolean checked,
-            boolean hasStoredFile) {
+            boolean hasStoredFile,
+            String status) {
 
     }
 

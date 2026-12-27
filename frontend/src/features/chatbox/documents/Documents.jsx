@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { lazy, Suspense, useState, useRef, useEffect, useCallback } from "react";
 import {
     BookOpen,
     Check,
@@ -34,17 +34,8 @@ import {
     Minimize2,
     RefreshCw,
 } from "lucide-react";
-import { Document as PdfDocument, Page as PdfPage, pdfjs } from "react-pdf";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import "react-pdf/dist/Page/AnnotationLayer.css";
-import "react-pdf/dist/Page/TextLayer.css";
 import { documentApi } from "@/api/documents.js";
-import {
-    parsePresentation,
-    parseSpreadsheet,
-    renderDocxBlob,
-} from "@/features/chatbox/documents/helpers/preview.js";
-import PptxSlideViewer from "@/features/chatbox/documents/components/PptxSlideViewer.jsx";
+import { studyApi } from "@/api/study.js";
 import PreviewErrorBoundary from "@/features/chatbox/documents/components/PreviewErrorBoundary.jsx";
 import DocumentTypeIcon from "@/components/document-icon/DocumentTypeIcon.jsx";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
@@ -54,7 +45,17 @@ import { markdownToHtml } from "@/lib/markdown/markdown.js";
 import { useToast } from "@/context/ToastContext.jsx";
 import "@/features/chatbox/documents/Documents.css";
 
-pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+// Thư viện nặng chỉ tải khi mở tài liệu tương ứng:
+// - react-pdf + pdf.worker (~1.2MB) khi mở PDF
+// - xlsx + jszip + docx-preview khi mở Word/Excel/PPTX
+const PdfDocumentViewer = lazy(
+    () => import("@/features/chatbox/documents/components/PdfDocumentViewer.jsx"),
+);
+// Trình xem slide PPTX chỉ tải khi người dùng mở một tài liệu PowerPoint.
+const PptxSlideViewer = lazy(
+    () => import("@/features/chatbox/documents/components/PptxSlideViewer.jsx"),
+);
+const previewHelpers = () => import("@/features/chatbox/documents/helpers/preview.js");
 
 // Định dạng được duyệt và mở ngay trong trang (null = chưa hỗ trợ xem trước).
 const VIEWER_BY_EXT = {
@@ -83,6 +84,16 @@ const FORMAT_LABELS = {
 
 // Phải khớp ALLOWED_EXTENSIONS của backend (DocumentServiceImpl), giới hạn
 // spring.servlet.multipart.max-file-size và upload.max_size_bytes của rag-service.
+const UPLOAD_STAGE_META = {
+    uploading: { label: "Đang tải lên...", color: "var(--accent, #3b82f6)" },
+    queued: { label: "Đã tải lên, chờ xử lý...", color: "var(--accent, #3b82f6)" },
+    parsing: { label: "Đang đọc tài liệu...", color: "var(--accent, #3b82f6)" },
+    chunking: { label: "Đang chia nội dung...", color: "var(--accent, #3b82f6)" },
+    embedding: { label: "Đang tạo chỉ mục...", color: "var(--accent, #3b82f6)" },
+    done: { label: "Hoàn tất", color: "var(--success, #16a34a)" },
+    needs_ocr: { label: "PDF scan - cần OCR", color: "var(--warning, #d97706)" },
+    failed: { label: "Lỗi khi xử lý", color: "var(--danger, #dc2626)" },
+};
 const UPLOAD_EXTENSIONS = [
     "pdf",
     "txt",
@@ -172,6 +183,10 @@ const Documents = ({
     const [zoomLevel, setZoomLevel] = useState(100);
     const [isLoading, setIsLoading] = useState(true);
     const [isUploading, setIsUploading] = useState(false);
+    // Tiến trình upload/ingest: mỗi file một dòng { id, name, stage, progress, error }
+    // stage: uploading -> parsing -> chunking -> embedding -> done | needs_ocr | failed
+    const [uploadJobs, setUploadJobs] = useState([]);
+    const uploadPollRef = useRef({});
     const [previewContent, setPreviewContent] = useState("");
     const [loadingPreview, setLoadingPreview] = useState(false);
     const [pdfPreviewUrl, setPdfPreviewUrl] = useState("");
@@ -243,6 +258,26 @@ const Documents = ({
     const modalDocxContainerRef = useRef(null);
     const documentToolsMenuRef = useRef(null);
     const viewerScrollRef = useRef(null);
+    // sessionId của notebook đang mở (truyền vào upload để dedup theo notebook).
+    // Tab Documents không có sẵn session: lấy session mới nhất/mặc định của workspace.
+    const sessionIdRef = useRef(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        sessionIdRef.current = null;
+        if (!workspaceId) return;
+        (async () => {
+            try {
+                const data = await studyApi.getWorkspace({ workspaceId });
+                if (!cancelled) sessionIdRef.current = data?.sessionId || null;
+            } catch {
+                // Không lấy được session -> upload vẫn chạy, chỉ dedup theo workspace.
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [workspaceId]);
 
     // 1. Fetch danh sách tài liệu từ API
     const fetchDocuments = useCallback(async () => {
@@ -539,10 +574,14 @@ const Documents = ({
             .then(async (blob) => {
                 if (cancelled) return;
                 if (docxContainerRef.current) {
+                    const { renderDocxBlob } = await previewHelpers();
+                    if (cancelled) return;
                     const pageCount = await renderDocxBlob(blob, docxContainerRef.current);
                     if (!cancelled) setDocxPageCount(pageCount || 1);
                 }
                 if (isNotesModalOpen && modalDocxContainerRef.current) {
+                    const { renderDocxBlob } = await previewHelpers();
+                    if (cancelled) return;
                     await renderDocxBlob(blob, modalDocxContainerRef.current);
                 }
             })
@@ -570,7 +609,10 @@ const Documents = ({
 
             documentApi
                 .getDownload(selectedDoc.id)
-                .then(parseSpreadsheet)
+                .then(async (blob) => {
+                    const { parseSpreadsheet } = await previewHelpers();
+                    return parseSpreadsheet(blob);
+                })
                 .then((sheets) => {
                     setSpreadsheetSheets(sheets);
                     setActiveSpreadsheetSheet(sheets[0].name);
@@ -587,7 +629,10 @@ const Documents = ({
 
             documentApi
                 .getDownload(selectedDoc.id)
-                .then(parsePresentation)
+                .then(async (blob) => {
+                    const { parsePresentation } = await previewHelpers();
+                    return parsePresentation(blob);
+                })
                 .then((presentation) => {
                     setPresentationSlides(presentation.slides);
                     setPresentationSize({
@@ -720,6 +765,81 @@ const Documents = ({
         setSelectionCoord(null);
     };
 
+    const updateUploadJob = useCallback((jobId, patch) => {
+        setUploadJobs((prev) =>
+            prev.map((job) => (job.id === jobId ? { ...job, ...patch } : job)),
+        );
+    }, []);
+
+    // Map trạng thái ingest từ backend -> stage UI.
+    const stageFromStatus = (status) => {
+        switch (status) {
+            case "queued":
+                return "queued";
+            case "processing":
+                return "parsing";
+            case "done":
+            case "ready":
+                return "done";
+            case "needs_ocr":
+                return "needs_ocr";
+            default:
+                return "failed";
+        }
+    };
+
+    // Poll trạng thái ingest cho tới khi có kết quả cuối.
+    const pollIngestStatus = useCallback(
+        (jobId, documentId) => {
+            const startedAt = Date.now();
+            let lastSnapshot = null;
+            let stallCount = 0;
+            const tick = async () => {
+                if (!uploadPollRef.current[jobId]) return;
+                try {
+                    const data = await documentApi.ingestStatus(documentId);
+                    const payload = data?.data ?? data ?? {};
+                    const status = payload.status || payload.document_status || "queued";
+                    const progress = Number(payload.progress);
+                    const stage = stageFromStatus(status);
+                    updateUploadJob(jobId, {
+                        stage,
+                        progress: Number.isFinite(progress) ? progress : 0,
+                        chunkCount: payload.total_chunks ?? 0,
+                        error: payload.error || null,
+                    });
+                    if (["done", "failed", "needs_ocr"].includes(stage)) {
+                        uploadPollRef.current[jobId] = false;
+                        return;
+                    }
+                    // Phát hiện kẹt: status/progress không đổi qua nhiều nhịp → job
+                    // phía backend đã chết giữa chừng. Dừng poll để không lặp vô hạn.
+                    const snapshot = `${status}:${Number.isFinite(progress) ? progress : ""}`;
+                    if (snapshot === lastSnapshot) {
+                        stallCount += 1;
+                    } else {
+                        lastSnapshot = snapshot;
+                        stallCount = 0;
+                    }
+                    if (stallCount >= 10 || Date.now() - startedAt > 2 * 60 * 1000) {
+                        updateUploadJob(jobId, {
+                            stage: "failed",
+                            error: "Quá thời gian xử lý",
+                        });
+                        uploadPollRef.current[jobId] = false;
+                        return;
+                    }
+                } catch {
+                    // Lỗi mạng tạm thời vẫn poll tiếp.
+                }
+                if (!uploadPollRef.current[jobId]) return;
+                uploadPollRef.current[jobId] = setTimeout(tick, 900);
+            };
+            uploadPollRef.current[jobId] = setTimeout(tick, 400);
+        },
+        [updateUploadJob, stageFromStatus],
+    );
+
     const handleFilesUpload = async (fileList) => {
         const incoming = Array.from(fileList || []);
         if (!incoming.length) return;
@@ -750,22 +870,73 @@ const Documents = ({
             if (fileUploadRef.current) fileUploadRef.current.value = "";
             return;
         }
+
+        const jobs = files.map((file, index) => ({
+            id: `${Date.now()}-${index}-${file.name}`,
+            name: file.name,
+            stage: "uploading",
+            progress: 0,
+            chunkCount: 0,
+            error: null,
+        }));
+        setUploadJobs((prev) => [...prev, ...jobs]);
+
+        setIsUploading(true);
         try {
-            setIsUploading(true);
-            const responses = await Promise.all(
-                files.map((file) => documentApi.upload(file, workspaceId, "GEN")),
-            );
-            await fetchDocuments();
-            const uploadedDoc = responses[0]?.document || responses[0];
-            if (uploadedDoc) setSelectedDoc(uploadedDoc);
-            showActionNotice(`Đã thêm ${files.length} tài liệu học tập.`);
-        } catch (err) {
-            showToast(err.message || "Upload failed. Please try again.", "error");
+            const documentIds = [];
+            for (let index = 0; index < files.length; index++) {
+                const file = files[index];
+                const job = jobs[index];
+                try {
+                    const response = await documentApi.uploadWithProgress(file, workspaceId, "GEN", {
+                        sessionId: sessionIdRef.current,
+                        onProgress: ({ ratio }) => {
+                            updateUploadJob(job.id, { progress: Math.min(0.2, ratio * 0.2) });
+                        },
+                    });
+                    const payload = response?.data ?? response ?? {};
+                    const document = payload.document || payload;
+                    const documentId = document?.id || payload.document_id;
+                    if (!documentId) {
+                        // Kiểu trả lời cũ (đồng bộ): đã có sẵn trạng thái cuối.
+                        updateUploadJob(job.id, {
+                            stage: document?.status === "NEEDS_OCR" ? "needs_ocr" : "done",
+                            progress: 1,
+                        });
+                        continue;
+                    }
+                    documentIds.push(documentId);
+                    updateUploadJob(job.id, { documentId, stage: "queued", progress: 0.25 });
+                    pollIngestStatus(job.id, documentId);
+                } catch (err) {
+                    if (err?.name === "AbortError") return;
+                    updateUploadJob(job.id, {
+                        stage: err?.status === 422 ? "needs_ocr" : "failed",
+                        error: err?.message || "Upload failed",
+                    });
+                    showToast(err.message || `Upload "${file.name}" failed.`, "error");
+                }
+            }
+            if (documentIds.length) {
+                showActionNotice(`Đã tải lên ${documentIds.length} tài liệu, đang phân tích...`);
+            }
         } finally {
             setIsUploading(false);
             if (fileUploadRef.current) fileUploadRef.current.value = "";
+            // Reload danh sách sau khi ingest xong (poll sẽ cập nhật tiến trình).
+            window.setTimeout(() => fetchDocuments(), 1500);
         }
     };
+
+    // Dọn polling khi rời trang.
+    useEffect(() => {
+        const timers = uploadPollRef.current;
+        return () => {
+            Object.values(timers).forEach((timer) => {
+                if (timer) clearTimeout(timer);
+            });
+        };
+    }, []);
 
     const handleFileUpload = async (e) => {
         await handleFilesUpload(e.target.files);
@@ -986,30 +1157,8 @@ const Documents = ({
                                         </div>
                                     }
                                 >
-                                    <PdfDocument
-                                        file={pdfPreviewUrl}
-                                        className="pdf-document"
-                                        suspense={false}
-                                        error={
-                                            <div className="office-preview-empty">
-                                                {getDocIcon("pdf", 40)}
-                                                <strong>PDF preview unavailable</strong>
-                                                <span>This PDF could not be rendered.</span>
-                                            </div>
-                                        }
-                                        onLoadSuccess={({ numPages }) => {
-                                            setPdfNumPages(numPages);
-                                            setPdfPage((prev) =>
-                                                Math.min(Math.max(1, prev), numPages),
-                                            );
-                                        }}
-                                        onLoadError={(error) => {
-                                            setPdfError(
-                                                error?.message ||
-                                                    "Unable to render this PDF.",
-                                            );
-                                        }}
-                                        loading={
+                                    <Suspense
+                                        fallback={
                                             <div className="docs-loading-placeholder">
                                                 <Loader2
                                                     size={24}
@@ -1019,14 +1168,41 @@ const Documents = ({
                                             </div>
                                         }
                                     >
-                                        <PdfPage
+                                        <PdfDocumentViewer
+                                            file={pdfPreviewUrl}
                                             pageNumber={pdfPage}
                                             scale={(zoomLevel / 100) * 1.25}
-                                            className="pdf-page"
-                                            loading=""
-                                            renderAnnotationLayer={false}
+                                            error={
+                                                <div className="office-preview-empty">
+                                                    {getDocIcon("pdf", 40)}
+                                                    <strong>PDF preview unavailable</strong>
+                                                    <span>This PDF could not be rendered.</span>
+                                                </div>
+                                            }
+                                            onDocumentLoadSuccess={({ numPages }) => {
+                                                setPdfNumPages(numPages);
+                                                setPdfPage((prev) =>
+                                                    Math.min(Math.max(1, prev), numPages),
+                                                );
+                                            }}
+                                            onCurrentPageChange={setPdfPage}
+                                            onLoadError={(error) => {
+                                                setPdfError(
+                                                    error?.message ||
+                                                        "Unable to render this PDF.",
+                                                );
+                                            }}
+                                            loading={
+                                                <div className="docs-loading-placeholder">
+                                                    <Loader2
+                                                        size={24}
+                                                        className="spin-animate"
+                                                    />
+                                                    <span>Opening PDF...</span>
+                                                </div>
+                                            }
                                         />
-                                    </PdfDocument>
+                                    </Suspense>
                                 </PreviewErrorBoundary>
                             ) : (
                                 <div className="docs-loading-placeholder">
@@ -1216,10 +1392,19 @@ const Documents = ({
                             <span>{officePreviewError}</span>
                         </div>
                     ) : presentationSlides.length ? (
-                        <PptxSlideViewer
-                            slides={presentationSlides}
-                            size={presentationSize}
-                        />
+                        <Suspense
+                            fallback={
+                                <div className="docs-loading-placeholder">
+                                    <Loader2 size={24} className="spin-animate" />
+                                    <span>Opening presentation...</span>
+                                </div>
+                            }
+                        >
+                            <PptxSlideViewer
+                                slides={presentationSlides}
+                                size={presentationSize}
+                            />
+                        </Suspense>
                     ) : (
                         <div className="office-preview-empty">
                             {getDocIcon("pptx", 40)}
@@ -1366,6 +1551,64 @@ const Documents = ({
                     />
                 </div>
             </div>
+
+            {/* Thanh tiến trình upload -> parse -> chunk -> done cho từng file */}
+            {uploadJobs.length > 0 && (
+                <div className="upload-progress-panel" role="status" aria-live="polite">
+                    {uploadJobs.map((job) => {
+                        const stageMeta = UPLOAD_STAGE_META[job.stage] || UPLOAD_STAGE_META.uploading;
+                        const percent = Math.round(
+                            Math.max(0, Math.min(1, job.stage === "done" ? 1 : job.progress || 0)) * 100,
+                        );
+                        const isFinal = ["done", "failed", "needs_ocr"].includes(job.stage);
+                        return (
+                            <div
+                                className={`upload-progress-row is-${job.stage}`}
+                                key={job.id}
+                            >
+                                <div className="upload-progress-head">
+                                    <span className="upload-progress-name">{job.name}</span>
+                                    <span className="upload-progress-stage">
+                                        {job.error ? job.error : stageMeta.label}
+                                        {job.stage === "done" && job.chunkCount > 0
+                                            ? ` · ${job.chunkCount} đoạn`
+                                            : ""}
+                                    </span>
+                                    {isFinal && (
+                                        <button
+                                            type="button"
+                                            className="upload-progress-dismiss"
+                                            aria-label="Ẩn"
+                                            onClick={() =>
+                                                setUploadJobs((prev) =>
+                                                    prev.filter((item) => item.id !== job.id),
+                                                )
+                                            }
+                                        >
+                                            <X size={12} />
+                                        </button>
+                                    )}
+                                </div>
+                                <div
+                                    className="upload-progress-track"
+                                    role="progressbar"
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={percent}
+                                >
+                                    <i
+                                        className="upload-progress-fill"
+                                        style={{
+                                            width: `${percent}%`,
+                                            backgroundColor: stageMeta.color,
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
 
             {/* Split Screen Master-Detail Layout */}
             <div className="documents-split-container">

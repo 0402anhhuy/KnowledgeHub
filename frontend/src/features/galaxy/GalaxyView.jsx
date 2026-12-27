@@ -483,6 +483,8 @@ const GalaxyView = ({
         };
 
         const render = () => {
+            rafId = 0;
+            if (document.hidden) return;
             rafId = window.requestAnimationFrame(render);
             controls.update();
             if (pointerInside) {
@@ -496,6 +498,22 @@ const GalaxyView = ({
             }
             renderer.render(scene, camera);
             updateLabels();
+        };
+
+        const startRender = () => {
+            if (!rafId && !document.hidden) {
+                rafId = window.requestAnimationFrame(render);
+            }
+        };
+
+        // Tạm dừng vòng lặp render khi tab bị ẩn — tránh đốt GPU/CPU vô ích.
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                if (rafId) window.cancelAnimationFrame(rafId);
+                rafId = 0;
+            } else {
+                startRender();
+            }
         };
 
         const resize = () => {
@@ -537,12 +555,14 @@ const GalaxyView = ({
         canvas.addEventListener("pointermove", onPointerMove);
         canvas.addEventListener("pointerleave", onPointerLeave);
         canvas.addEventListener("pointerdown", onClick);
-        render();
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        startRender();
 
         apiRef.current = { applyView };
 
         return () => {
             window.cancelAnimationFrame(rafId);
+            document.removeEventListener("visibilitychange", onVisibilityChange);
             observer.disconnect();
             canvas.removeEventListener("pointermove", onPointerMove);
             canvas.removeEventListener("pointerleave", onPointerLeave);

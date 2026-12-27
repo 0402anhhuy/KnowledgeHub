@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Plus,
     Presentation,
@@ -40,17 +40,32 @@ import CustomSelector from "@/components/selector/CustomSelector.jsx";
 import SkillPicker from "@/components/skill-picker/SkillPicker.jsx";
 import ComposerPicker from "@/components/composer-picker/ComposerPicker.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
+import { useChatStream } from "@/context/ChatStreamContext.jsx";
 import { useAsyncData } from "@/hooks/useAsyncData.js";
 import "@/features/chatbox/conversations/Conversation.css";
 import AgentRun from "@/features/chatbox/conversations/ResearchTrace.jsx";
 import RetrievedChunks, {
     RetrievedChunksToggle,
 } from "@/features/chatbox/conversations/RetrievedChunks.jsx";
-import {
-    CompareTableModal,
-    FlashcardReviewModal,
-    QuizModal,
-} from "@/features/chatbox/conversations/StudyModals.jsx";
+import ChunkBoundary from "@/components/ui/ChunkBoundary.jsx";
+import CustomScroll from "@/components/ui/CustomScroll.jsx";
+
+// Modal học tập chỉ tải khi người dùng mở (tách khỏi chunk Chat).
+const FlashcardReviewModal = lazy(() =>
+    import("@/features/chatbox/conversations/StudyModals.jsx").then((mod) => ({
+        default: mod.FlashcardReviewModal,
+    })),
+);
+const QuizModal = lazy(() =>
+    import("@/features/chatbox/conversations/StudyModals.jsx").then((mod) => ({
+        default: mod.QuizModal,
+    })),
+);
+const CompareTableModal = lazy(() =>
+    import("@/features/chatbox/conversations/StudyModals.jsx").then((mod) => ({
+        default: mod.CompareTableModal,
+    })),
+);
 import { renderAnswerHtml } from "@/features/chatbox/conversations/answerMarkdown.js";
 import { getSessionUser } from "@/lib/session";
 
@@ -127,37 +142,8 @@ const buildLiveSteps = (trace) => {
     });
 };
 
-const buildFinishedSteps = (trace, totalDurationMs) => {
-    const stageTimes = trace?.stageTimes || [0];
-    return AGENT_STEP_DEFS.map((def, index) => {
-        const begin = stageTimes[index] ?? totalDurationMs;
-        const end = stageTimes[index + 1] ?? totalDurationMs;
-        return {
-            ...def,
-            status: "done",
-            durationMs: Math.max(0, end - begin),
-        };
-    });
-};
-
 const derivedDoneSteps = () =>
     AGENT_STEP_DEFS.map((def) => ({ ...def, status: "done" }));
-
-const friendlyErrorMessage = (err) => {
-    const status = err?.status;
-    const raw = String(err?.message || "");
-    if (status === 429 || /429|rate limit|too many/i.test(raw)) {
-        return "AI đang bận vì giới hạn tần suất. Đợi vài giây rồi thử lại nhé.";
-    }
-    if (status === 502 || status === 503 || status === 504 || /502|503|504|failed to fetch|unavailable/i.test(raw)) {
-        return "Máy chủ AI chưa phản hồi. Kiểm tra kết nối hoặc thử lại.";
-    }
-    if (status === 401 || status === 403) {
-        return "Phiên đăng nhập không hợp lệ hoặc bạn không có quyền gửi câu hỏi.";
-    }
-    if (!raw) return "Không gửi được câu hỏi. Vui lòng thử lại.";
-    return `Không gửi được câu hỏi: ${raw}`;
-};
 
 const SLASH_SKILL_TRIGGER = /(?:^|\s)\/([A-Za-z0-9._-]*)$/;
 const MENTION_DOC_TRIGGER = /(?:^|\s)@([^\s@]*)$/;
@@ -179,28 +165,11 @@ const buildSuggestionsAfterSources = (sources = [], highlight = null) => {
     return items.slice(0, 4);
 };
 
-const TRACE_STAGE_LOGS = [
-    null,
-    [
-        { tag: "Skill", text: "Đang lấy skill và ngữ cảnh hội thoại..." },
-        { tag: "Retriever", text: "Đang tìm tài liệu liên quan trong các nguồn đã chọn..." },
-    ],
-    [{ tag: "Grader", text: "Đang chấm điểm từng đoạn tài liệu để lọc nguồn phù hợp..." }],
-    [{ tag: "LLM", text: "Đang soạn câu trả lời từ ngữ cảnh đã chọn..." }],
-];
-
-const buildSuggestionsAfterAnswer = (question = "", sources = []) => {
-    const trimmed = question.trim();
-    const shortQuestion = trimmed.length > 42 ? `${trimmed.slice(0, 42)}…` : trimmed || "câu hỏi trên";
-    const sourceName = (sources || [])[0]?.name;
-    return [
-        "Giải thích chi tiết hơn ý chính vừa nêu",
-        sourceName
-            ? `Đoạn nào trong ${sourceName} hỗ trợ câu trả lời này?`
-            : "Cho ví dụ minh hoạ từ tài liệu",
-        `Tóm tắt câu trả lời về "${shortQuestion}" trong 3 gạch đầu dòng`,
-    ];
-};
+const isProcessingStatus = (status) =>
+    ["PENDING", "UPLOADED", "PROCESSING"].includes(String(status || "").toUpperCase());
+// Trạng thái cuối khi xử lý thất bại (có thể để user tick tay nếu muốn).
+const isFailedStatus = (status) =>
+    ["FAILED", "NEEDS_OCR"].includes(String(status || "").toUpperCase());
 
 const Conversation = ({
     workspaceId = null,
@@ -211,15 +180,82 @@ const Conversation = ({
 }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
+    const {
+        sessions: streamSessions,
+        lastSessionId,
+        sendPrompt,
+        stopSession,
+        forgetSession,
+        patchSession,
+    } = useChatStream();
 
-    const [notebook, setNotebook] = useState(null);
+    // State stream (notebook, sending, trace, chatError, suggestions) nằm ở
+    // ChatStreamContext theo sessionId để không mất khi chuyển trang/chat.
+    // `activeSessionId` là session đang được xem trong component này.
+    const [activeSessionId, setActiveSessionId] = useState(
+        initialSessionId || lastSessionId || null,
+    );
+    const streamState = activeSessionId ? streamSessions[activeSessionId] : null;
+
     const [sessions, setSessions] = useState([]);
     const [sessionBusy, setSessionBusy] = useState(false);
     const [projectDocuments, setProjectDocuments] = useState([]);
-    const [sending, setSending] = useState(false);
     const [busySourceId, setBusySourceId] = useState(null);
+    // Tiến độ ingest của các nguồn đang xử lý: documentId -> { status, progress }
+    const [sourceIngest, setSourceIngest] = useState({});
+    const ingestPollRef = useRef({});
+    // Đã gọi ingest-status cho doc nào rồi (để fallback không gọi lặp vô hạn).
+    const statusProbedRef = useRef(new Set());
+    // Doc bị kết luận là "kẹt" (ingest-status không còn tiến triển): ngừng poll hẳn
+    // cho tới khi component remount, tránh vòng lặp request vô hạn.
+    const pollStuckRef = useRef(new Set());
+    // Nhớ lại các doc đã kẹt qua các lần F5 (sessionStorage) để không poll lại
+    // sau khi tải lại trang — hết hẳn vòng lặp giữa các lần reload.
+    const stuckStorageKey = "rag:ingest-stuck";
+    useEffect(() => {
+        try {
+            const raw = window.sessionStorage.getItem(stuckStorageKey);
+            const list = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(list)) list.forEach((id) => pollStuckRef.current.add(id));
+        } catch {
+            // sessionStorage có thể bị chặn; vẫn chạy bình thường.
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    const rememberStuck = (docId) => {
+        pollStuckRef.current.add(docId);
+        try {
+            const raw = window.sessionStorage.getItem(stuckStorageKey);
+            const list = raw ? JSON.parse(raw) : [];
+            const next = Array.from(new Set([...(Array.isArray(list) ? list : []), docId]));
+            window.sessionStorage.setItem(stuckStorageKey, JSON.stringify(next));
+        } catch {
+            // bỏ qua nếu storage bị chặn.
+        }
+    };
     const [runningTool, setRunningTool] = useState(false);
-    const [inputText, setInputText] = useState(initialPrompt || "");
+    // Giữ đoạn đang gõ dở khi rời tab Chat rồi quay lại (Conversation bị unmount
+    // vì trang giờ được lazy-render theo route). Key theo workspace để mỗi
+    // notebook có nháp riêng; chỉ dùng khi không có initialPrompt.
+    const chatDraftStorageKey = workspaceId ? `rag:chat-draft:${workspaceId}` : null;
+    const [inputText, setInputText] = useState(() => {
+        if (initialPrompt) return initialPrompt;
+        if (!chatDraftStorageKey) return "";
+        try {
+            return window.sessionStorage.getItem(chatDraftStorageKey) || "";
+        } catch {
+            return "";
+        }
+    });
+    useEffect(() => {
+        if (!chatDraftStorageKey) return;
+        try {
+            if (inputText) window.sessionStorage.setItem(chatDraftStorageKey, inputText);
+            else window.sessionStorage.removeItem(chatDraftStorageKey);
+        } catch {
+            // sessionStorage bị chặn — bỏ qua.
+        }
+    }, [chatDraftStorageKey, inputText]);
 
     // Modal state
     const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
@@ -247,11 +283,8 @@ const Conversation = ({
     const [attachedTool, setAttachedTool] = useState(null);
 
     // Research trace + citation/debug UI state
-    const [trace, setTrace] = useState(null);
-    const [traceByMessage, setTraceByMessage] = useState({});
     const [focusedCitation, setFocusedCitation] = useState(null);
     const [expandedChunks, setExpandedChunks] = useState({});
-    const [suggestions, setSuggestions] = useState([]);
     const [promptHistory, setPromptHistory] = useState([]);
     const [historyIndex, setHistoryIndex] = useState(null);
 
@@ -262,14 +295,18 @@ const Conversation = ({
     const [importUrl, setImportUrl] = useState("");
     const [importingUrl, setImportingUrl] = useState(false);
     const [tutorMode, setTutorMode] = useState(false);
-    const [chatError, setChatError] = useState(null);
     const [pinnedToBottom, setPinnedToBottom] = useState(true);
-    const traceTimersRef = useRef([]);
     const scrollRef = useRef(null);
-    const abortRef = useRef(null);
-    const traceRef = useRef(null);
     const sourceRefs = useRef(new Map());
     const historyDraftRef = useRef("");
+
+    // Giá trị đọc từ stream state của session đang xem (fallback an toàn).
+    const notebook = streamState?.notebook || null;
+    const sending = Boolean(streamState?.sending);
+    const trace = streamState?.trace || null;
+    const traceByMessage = streamState?.traceByMessage || {};
+    const suggestions = streamState?.suggestions || [];
+    const chatError = streamState?.chatError || null;
 
     // Kéo giãn độ rộng cột
     const [leftWidth, setLeftWidth] = useState(280);
@@ -279,14 +316,6 @@ const Conversation = ({
     const fileUploadRef = useRef(null);
     const composerRef = useRef(null);
     const skillInsertPositionRef = useRef(null);
-
-    useEffect(
-        () => () => {
-            traceTimersRef.current.forEach((timer) => clearTimeout(timer));
-            traceTimersRef.current = [];
-        },
-        [],
-    );
 
     // Lịch sử prompt của khung chat (ArrowUp/ArrowDown), lưu theo workspace.
     const historyStorageKey = workspaceId ? `rag:chat-prompt-history:${workspaceId}` : null;
@@ -368,6 +397,50 @@ const Conversation = ({
     const activeSourceCount = notebook?.activeSourceCount || 0;
     const isAllSelected = sources.length > 0 && sources.every((source) => source.checked);
 
+    // Nguồn nào đang xử lý ingest thì chưa được bật/tắt (backend sẽ 409).
+    // Nguồn đã bị kết luận là kẹt thì coi như lỗi — cho phép bỏ tick để user
+    // không bị bế tắc (BE vẫn cho PATCH checked, chỉ chặn khi gửi câu hỏi).
+    const sourceIsStuck = (source) =>
+        Boolean(source?.documentId && pollStuckRef.current.has(source.documentId));
+    const sourceIsProcessing = (source) =>
+        !sourceIsStuck(source) &&
+        (isProcessingStatus(source?.status) ||
+            isProcessingStatus(sourceIngest[source?.documentId]?.status));
+    const hasProcessingSource = sources.some((source) => sourceIsProcessing(source));
+
+    // Danh sách documentId đang xử lý — dùng string làm dep để effect không chạy
+    // lại mỗi lần `notebook` được set object mới (reload, polling,...).
+    // Chỉ gồm nguồn có `status` processing từ BE VÀ chưa được kết luận là kẹt.
+    const processingSourceIdsKey = useMemo(
+        () =>
+            sources
+                .filter(
+                    (source) =>
+                        isProcessingStatus(source?.status) &&
+                        source?.documentId &&
+                        !pollStuckRef.current.has(source.documentId),
+                )
+                .map((source) => source.documentId)
+                .join(","),
+        [sources],
+    );
+    // Nguồn chưa có field `status` (BE cũ chưa trả status): gọi ingest-status
+    // một lần để biết trạng thái — chỉ gọi mỗi document đúng 1 lần, kể cả khi
+    // request lỗi (dùng statusProbedRef để không lặp lại).
+    const sourcesNeedingStatusKey = useMemo(
+        () =>
+            sources
+                .filter(
+                    (source) =>
+                        source?.status == null &&
+                        source?.documentId &&
+                        !statusProbedRef.current.has(source.documentId),
+                )
+                .map((source) => source.documentId)
+                .join(","),
+        [sources],
+    );
+
     // Xử lý Resizer cột
     const handleMouseDown = (resizerType) => (e) => {
         e.preventDefault();
@@ -423,9 +496,56 @@ const Conversation = ({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isNoteModalOpen]);
 
-    const applyNotebook = useCallback((data) => {
-        if (data) setNotebook(data);
-    }, []);
+    // Mọi thay đổi notebook đều ghi vào context theo sessionId của notebook trả về
+    // (để chuyển chat không đè lẫn nhau). Nếu chưa biết sessionId thì dùng
+    // session đang xem.
+    const applyNotebook = useCallback(
+        (data) => {
+            if (!data) return;
+            const target = data.sessionId || data.id || activeSessionId;
+            if (!target) return;
+            const current = streamSessions[target];
+            // Nếu session đang có câu trả lời chạy nền, snapshot server có thể cũ
+            // hơn (chưa có tin assistant) → không ghi đè notebook đang stream.
+            if (current?.sending) {
+                setActiveSessionId(target);
+                return;
+            }
+            // Snapshot server có thể cũ hơn notebook vừa stream xong trong context
+            // (BE lưu trả lời cùng transaction) → chỉ ghi khi server không thiếu tin hơn.
+            const currentCount = current?.notebook?.messages?.length || 0;
+            const incomingCount = data?.messages?.length || 0;
+            if (current?.notebook && incomingCount < currentCount) {
+                setActiveSessionId(target);
+                return;
+            }
+            patchSession(target, { notebook: data });
+            setActiveSessionId(target);
+        },
+        [activeSessionId, patchSession, streamSessions],
+    );
+
+    // Kết quả của lần tự load GET /study khi mở tab Chat: nếu user không chỉ định
+    // session mà context vẫn còn session vừa stream xong, giữ session đó thay vì
+    // nhảy về session mới nhất của server (snapshot có thể chưa kịp có câu trả lời).
+    const applyLoadedNotebook = useCallback(
+        (data) => {
+            if (!data) return;
+            const target = data.sessionId || data.id || activeSessionId;
+            if (!target) return;
+            if (
+                !initialSessionId &&
+                lastSessionId &&
+                lastSessionId !== target &&
+                streamSessions[lastSessionId]?.notebook
+            ) {
+                setActiveSessionId(lastSessionId);
+                return;
+            }
+            applyNotebook(data);
+        },
+        [activeSessionId, applyNotebook, initialSessionId, lastSessionId, streamSessions],
+    );
 
     const reloadProgress = useCallback(async () => {
         if (!workspaceId) return;
@@ -442,18 +562,27 @@ const Conversation = ({
             studyApi.getWorkspace({
                 ownerId: sessionUser?.id,
                 workspaceId,
-                sessionId: initialSessionId || undefined,
+                sessionId:
+                    initialSessionId || activeSessionId || lastSessionId || undefined,
             }),
         [sessionUser?.id, workspaceId, initialSessionId],
         {
             enabled: Boolean(sessionUser?.id || workspaceId),
-            onSuccess: applyNotebook,
+            onSuccess: applyLoadedNotebook,
             onError: (err) => {
-                setNotebook(null);
+                setActiveSessionId(null);
                 showToast(err.message || "Unable to open the notebook.", "error");
             },
         },
     );
+
+    // Khi context có session đang chạy nền mà component vừa mở lại (ví dụ vừa
+    // quay lại từ tab khác), đảm bảo bám vào session đang xem.
+    useEffect(() => {
+        if (notebook?.sessionId && notebook.sessionId !== activeSessionId) {
+            setActiveSessionId(notebook.sessionId);
+        }
+    }, [notebook?.sessionId, activeSessionId]);
 
     useEffect(() => {
         reloadProgress();
@@ -495,6 +624,129 @@ const Conversation = ({
         () => (toolCatalog?.length ? toolCatalog : notebook?.tools) || [],
         [toolCatalog, notebook?.tools],
     );
+
+    // Poll trạng thái ingest cho các nguồn đang PROCESSING, tới khi có kết quả cuối.
+    // Dep là `processingSourceIdsKey` (string) chứ không phải mảng `sources` —
+    // tránh việc `sources` tạo mảng mới mỗi lần `notebook` đổi object khiến
+    // effect cleanup + restart liên tục.
+    useEffect(() => {
+        const active = ingestPollRef.current;
+        const pending = processingSourceIdsKey ? processingSourceIdsKey.split(",") : [];
+        // Dừng poll những nguồn không còn đang xử lý (đã ready hoặc đã xoá khỏi chat).
+        Object.keys(active).forEach((docId) => {
+            if (active[docId] && !pending.includes(docId)) {
+                clearTimeout(active[docId]);
+                active[docId] = false;
+            }
+        });
+        if (pending.length === 0) return undefined;
+
+        const startedAt = Date.now();
+        let cancelled = false;
+        const MAX_POLL_MS = 2 * 60 * 1000;
+        const STALL_TICKS = 10;
+        const lastSnapshots = {};
+        const stallCount = {};
+        const finish = (docId) => {
+            if (active[docId]) {
+                clearTimeout(active[docId]);
+                active[docId] = false;
+            }
+        };
+        const tick = async (docId) => {
+            if (cancelled || !active[docId]) return;
+            try {
+                const data = await documentApi.ingestStatus(docId);
+                if (cancelled) return;
+                const payload = data?.data ?? data ?? {};
+                const status = String(payload.status || "").toLowerCase();
+                const progress = Number(payload.progress);
+                setSourceIngest((prev) => ({
+                    ...prev,
+                    [docId]: {
+                        status,
+                        progress: Number.isFinite(progress) ? progress : null,
+                    },
+                }));
+                if (["done", "ready", "failed", "needs_ocr"].includes(status)) {
+                    finish(docId);
+                    // BE đã đồng bộ Document.status trong ingest-status; reload để
+                    // lấy snapshot mới nhất (nguồn READY sẽ bật/tắt lại được).
+                    // Đánh dấu probed để nếu BE vẫn trả PROCESSING (trường hợp kẹt
+                    // do dữ liệu cũ) thì không poll/reload lặp vô hạn.
+                    statusProbedRef.current.add(docId);
+                    rememberStuck(docId);
+                    loadNotebook();
+                    return;
+                }
+                // Phát hiện kẹt: progress không đổi qua nhiều nhịp → backend/worker
+                // đã chết giữa chừng. Dừng poll để không lặp request vô hạn.
+                const snapshot = `${status}:${Number.isFinite(progress) ? progress : ""}`;
+                if (snapshot === lastSnapshots[docId]) {
+                    stallCount[docId] = (stallCount[docId] || 0) + 1;
+                } else {
+                    lastSnapshots[docId] = snapshot;
+                    stallCount[docId] = 0;
+                }
+                if (stallCount[docId] >= STALL_TICKS || Date.now() - startedAt > MAX_POLL_MS) {
+                    rememberStuck(docId);
+                    finish(docId);
+                    loadNotebook();
+                    return;
+                }
+            } catch {
+                // Lỗi mạng tạm thời vẫn poll tiếp.
+            }
+            if (!cancelled && active[docId]) {
+                active[docId] = setTimeout(() => tick(docId), 1000);
+            }
+        };
+        pending.forEach((docId) => {
+            if (!active[docId]) {
+                active[docId] = setTimeout(() => tick(docId), 400);
+            }
+        });
+        return () => {
+            cancelled = true;
+            pending.forEach(finish);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [processingSourceIdsKey]);
+
+    // Nguồn chưa có `status` (BE cũ chưa trả): gọi ingest-status 1 lần duy nhất
+    // mỗi document (đánh dấu bằng `statusProbedRef` để không lặp lại kể cả khi lỗi)
+    // rồi reload notebook.
+    useEffect(() => {
+        if (!sourcesNeedingStatusKey) return undefined;
+        const docIds = sourcesNeedingStatusKey.split(",").filter(Boolean);
+        docIds.forEach((docId) => statusProbedRef.current.add(docId));
+        let cancelled = false;
+        (async () => {
+            for (const docId of docIds) {
+                try {
+                    const data = await documentApi.ingestStatus(docId);
+                    if (cancelled) return;
+                    const payload = data?.data ?? data ?? {};
+                    const status = String(payload.status || "").toLowerCase();
+                    const progress = Number(payload.progress);
+                    setSourceIngest((prev) => ({
+                        ...prev,
+                        [docId]: {
+                            status: status === "done" ? "ready" : status,
+                            progress: Number.isFinite(progress) ? progress : null,
+                        },
+                    }));
+                } catch {
+                    // Lỗi mạng/404: đã đánh dấu probed nên không thử lại vô hạn.
+                }
+            }
+            if (!cancelled) loadNotebook();
+        })();
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sourcesNeedingStatusKey]);
 
     const docPickerItems = useMemo(() => {
         const map = new Map();
@@ -818,6 +1070,22 @@ const Conversation = ({
         el.scrollTop = el.scrollHeight;
     }, [messages.length, sending, trace?.logs?.length, trace?.activeStage, pinnedToBottom]);
 
+    // Đo bề rộng scrollbar thực của vùng cuộn để bù vào .chat-bottom-dock — đảm bảo
+    // khung lỗi trong luồng luôn thẳng hàng với khung nhập prompt bên dưới.
+    useEffect(() => {
+        const el = scrollRef.current;
+        const panel = el?.closest(".center-chat-panel");
+        if (!el || !panel) return undefined;
+        const apply = () => {
+            const sbw = Math.max(0, el.offsetWidth - el.clientWidth);
+            panel.style.setProperty("--chat-scrollbar-w", `${sbw}px`);
+        };
+        apply();
+        const ro = new ResizeObserver(apply);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
     // Textarea tự giãn tối đa 6 dòng.
     useEffect(() => {
         const el = composerRef.current;
@@ -838,6 +1106,10 @@ const Conversation = ({
 
     const handleToggleSource = async (source) => {
         if (!requireSession()) return;
+        if (sourceIsProcessing(source)) {
+            showToast("Tài liệu đang được xử lý, vui lòng đợi trong giây lát.", "info");
+            return;
+        }
         try {
             setBusySourceId(source.attachmentId);
             const data = await studyApi.setSourceChecked(
@@ -855,6 +1127,10 @@ const Conversation = ({
 
     const handleToggleAll = async () => {
         if (!requireSession()) return;
+        if (hasProcessingSource) {
+            showToast("Còn tài liệu đang xử lý, hãy đợi xong rồi chọn tất cả.", "info");
+            return;
+        }
         try {
             const data = await studyApi.setAllSourcesChecked(notebook.sessionId, !isAllSelected);
             applyNotebook(data);
@@ -890,61 +1166,14 @@ const Conversation = ({
                 checked: true,
             });
             applyNotebook(data);
-            setSuggestions(buildSuggestionsAfterSources(data?.sources || sources, file.name));
+            patchSession(notebook.sessionId, {
+                suggestions: buildSuggestionsAfterSources(data?.sources || sources, file.name),
+            });
             showToast(`Added ${file.name} as a source.`, "success");
         } catch (err) {
             showToast(err.message || "Unable to add the file as a source.", "error");
         }
     };
-
-    const clearTraceTimers = useCallback(() => {
-        traceTimersRef.current.forEach((timer) => clearTimeout(timer));
-        traceTimersRef.current = [];
-    }, []);
-
-    const startTrace = useCallback(() => {
-        clearTraceTimers();
-        const startedAt = performance.now();
-        const initialLogs = [{ tag: "Agent", text: "Đang kiểm tra thông tin câu hỏi...", ts: 0 }];
-        if (tutorMode) {
-            initialLogs.push({
-                tag: "Tutor",
-                text: "Chế độ gia sư: chuẩn bị câu hỏi gợi mở từng bước...",
-                ts: 0,
-            });
-        }
-        const initial = {
-            startedAt,
-            activeStage: 0,
-            stageTimes: [0],
-            logs: initialLogs,
-        };
-        traceRef.current = initial;
-        setTrace(initial);
-        [350, 1100, 2000].forEach((delay, index) => {
-            traceTimersRef.current.push(
-                setTimeout(() => {
-                    const prev = traceRef.current;
-                    if (!prev) return;
-                    const elapsed = Math.round(performance.now() - prev.startedAt);
-                    const additions = (TRACE_STAGE_LOGS[index + 1] || []).map((entry) => ({
-                        ...entry,
-                        ts: elapsed,
-                    }));
-                    const stageTimes = [...(prev.stageTimes || [0])];
-                    stageTimes[index + 1] = elapsed;
-                    const next = {
-                        ...prev,
-                        activeStage: Math.max(prev.activeStage, index + 1),
-                        stageTimes,
-                        logs: [...prev.logs, ...additions],
-                    };
-                    traceRef.current = next;
-                    setTrace(next);
-                }, delay),
-            );
-        });
-    }, [clearTraceTimers, tutorMode]);
 
     const handleCitationClick = (message, index) => {
         const citation = message?.citations?.[index];
@@ -969,13 +1198,16 @@ const Conversation = ({
         if (!notebook?.sessionId) return;
         const next = msg.feedback === rating ? "" : rating;
         const applyLocal = (value) => {
-            setNotebook((prev) =>
-                prev
+            patchSession(notebook.sessionId, (prev) =>
+                prev.notebook
                     ? {
                           ...prev,
-                          messages: (prev.messages || []).map((item) =>
-                              item.id === msg.id ? { ...item, feedback: value || null } : item,
-                          ),
+                          notebook: {
+                              ...prev.notebook,
+                              messages: (prev.notebook.messages || []).map((item) =>
+                                  item.id === msg.id ? { ...item, feedback: value || null } : item,
+                              ),
+                          },
                       }
                     : prev,
             );
@@ -1000,101 +1232,61 @@ const Conversation = ({
 
     const runPrompt = async (rawText, explicitDocumentIds = null) => {
         const text = (rawText || "").trim();
-        if (!text || sending || abortRef.current) return;
+        if (!text || sending) return;
         if (!requireSession()) return;
+        if (hasProcessingSource) {
+            showToast(
+                "Còn tài liệu đang xử lý, đợi xong rồi hãy gửi câu hỏi nhé.",
+                "info",
+            );
+            return;
+        }
         const documentIds =
             explicitDocumentIds ?? mentionedDocs.map((doc) => doc.documentId);
+        // Chỉ chặn khi tài liệu đang xử lý được dùng làm nguồn (cột Nguồn hoặc @).
+        // Khi gửi không kèm documentIds, BE sẽ dùng toàn bộ nguồn đang bật —
+        // trường hợp đó đã được chặn bằng hasProcessingSource ở trên.
+        const pendingSourceDocuments = (Array.isArray(documentIds) ? documentIds : []).filter(
+            (docId) => {
+                const attached = sources.find((source) => source.documentId === docId);
+                const doc = projectDocuments.find((item) => item.id === docId);
+                return (
+                    isProcessingStatus(attached?.status) ||
+                    isProcessingStatus(sourceIngest[docId]?.status) ||
+                    isProcessingStatus(doc?.status)
+                );
+            },
+        );
+        if (pendingSourceDocuments.length > 0) {
+            showToast(
+                "Tài liệu đang được xử lý, đợi xong rồi hãy hỏi nhé.",
+                "info",
+            );
+            return;
+        }
 
-        const startedAt = performance.now();
-        const previousIds = new Set(messages.map((item) => item.id));
-        const controller = new AbortController();
-        abortRef.current = controller;
+        const sessionId = notebook.sessionId;
         rememberPrompt(text);
         setInputText("");
         setHistoryIndex(null);
         historyDraftRef.current = "";
         setMentionedDocs([]);
-        setChatError(null);
-        try {
-            setSending(true);
-            setSuggestions([]);
-            setFocusedCitation(null);
-            startTrace();
-            const data = await studyApi.sendMessage(notebook.sessionId, text, {
-                provider: selectedModel?.provider,
-                model: selectedModel?.model,
-                tutorMode,
-                documentIds,
-                signal: controller.signal,
-            });
-            const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
-            const traceSnapshot = traceRef.current;
-            const traceLogs = traceSnapshot?.logs || [];
-            const finishedSteps = buildFinishedSteps(traceSnapshot, durationMs);
-            clearTraceTimers();
-            traceRef.current = null;
-            setTrace(null);
-            applyNotebook(data);
-            setSkillPickerOpen(false);
-            setActiveSkillId(null);
-            skillInsertPositionRef.current = null;
+        setFocusedCitation(null);
+        setSkillPickerOpen(false);
+        setActiveSkillId(null);
+        skillInsertPositionRef.current = null;
 
-            const nextMessages = Array.isArray(data?.messages) ? data.messages : [];
-            const newAnswer =
-                [...nextMessages]
-                    .reverse()
-                    .find((item) => item.sender === "ai" && !previousIds.has(item.id)) ||
-                [...nextMessages].reverse().find((item) => item.sender === "ai");
-            if (newAnswer) {
-                const citations = newAnswer.citations || [];
-                const finalLogs = [
-                    ...traceLogs,
-                    {
-                        tag: "Agent",
-                        text:
-                            citations.length > 0
-                                ? `Đã tìm được ${citations.length} đoạn nguồn phù hợp.`
-                                : "Không tìm thấy đoạn nguồn phù hợp.",
-                        ts: durationMs,
-                    },
-                    ...citations.slice(0, 4).map((citation, index) => ({
-                        tag: "Source",
-                        text: `[${index + 1}] ${citation.file_name || "Tài liệu"}${citation.page != null ? ` · trang ${citation.page}` : ""}`,
-                        ts: durationMs,
-                    })),
-                    {
-                        tag: "Agent",
-                        text: `Hoàn tất câu trả lời trong ${(durationMs / 1000).toFixed(1)}s.`,
-                        ts: durationMs,
-                    },
-                ];
-                setTraceByMessage((prev) => ({
-                    ...prev,
-                    [newAnswer.id]: {
-                        durationMs,
-                        chunks: citations.length,
-                        logs: finalLogs,
-                        steps: finishedSteps,
-                    },
-                }));
-            }
-            setSuggestions(buildSuggestionsAfterAnswer(text, data?.sources || sources));
-        } catch (err) {
-            clearTraceTimers();
-            traceRef.current = null;
-            setTrace(null);
-            if (err?.name === "AbortError") {
-                showToast("Đã dừng tạo câu trả lời.", "info");
-            } else {
-                setChatError({
-                    message: friendlyErrorMessage(err),
-                    retryText: text,
-                    retryDocIds: documentIds,
-                });
-            }
-        } finally {
-            abortRef.current = null;
-            setSending(false);
+        // Việc gọi API + ghi state chạy trong ChatStreamContext: component
+        // unmount (đổi tab/chat) không cắt stream; chỉ bấm Dừng mới abort.
+        const result = await sendPrompt(sessionId, {
+            text,
+            documentIds,
+            provider: selectedModel?.provider,
+            model: selectedModel?.model,
+            tutorMode,
+        });
+        if (result?.aborted) {
+            showToast("Đã dừng tạo câu trả lời.", "info");
         }
     };
 
@@ -1110,6 +1302,13 @@ const Conversation = ({
             await handleRunTool(tool);
             return;
         }
+        if (hasProcessingSource) {
+            showToast(
+                "Còn tài liệu đang xử lý, đợi xong rồi hãy gửi câu hỏi nhé.",
+                "info",
+            );
+            return;
+        }
         await runPrompt(
             inputText,
             mentionedDocs.map((doc) => doc.documentId),
@@ -1117,7 +1316,7 @@ const Conversation = ({
     };
 
     const handleStop = () => {
-        abortRef.current?.abort();
+        if (notebook?.sessionId) stopSession(notebook.sessionId);
     };
 
     const handleRegenerate = (msg) => {
@@ -1187,7 +1386,9 @@ const Conversation = ({
             );
             applyNotebook(data);
             setImportUrl("");
-            setSuggestions(buildSuggestionsAfterSources(data?.sources || sources));
+            patchSession(notebook.sessionId, {
+                suggestions: buildSuggestionsAfterSources(data?.sources || sources),
+            });
             showToast("Đã nhập nguồn từ URL.", "success");
             reloadProgress();
         } catch (err) {
@@ -1203,6 +1404,13 @@ const Conversation = ({
             return;
         }
         if (!requireSession()) return;
+        if (hasProcessingSource) {
+            showToast(
+                "Còn tài liệu đang xử lý, đợi xong rồi hãy dùng công cụ Studio nhé.",
+                "info",
+            );
+            return;
+        }
         if (tool.id === "flashcards") {
             setStudyModal("flashcards");
             return;
@@ -1316,6 +1524,13 @@ const Conversation = ({
         if (!workspaceId || !session?.id || session.id === notebook?.sessionId) return;
         try {
             setSessionBusy(true);
+            // Nếu context đã có snapshot của session này (vừa stream xong), dùng
+            // luôn để không bị lịch sử cũ từ server ghi đè.
+            const cached = streamSessions[session.id];
+            if (cached?.notebook) {
+                setActiveSessionId(session.id);
+                return;
+            }
             const data = await studyApi.getWorkspace({
                 ownerId: sessionUser?.id,
                 workspaceId,
@@ -1359,6 +1574,9 @@ const Conversation = ({
         if (!window.confirm(`Delete chat "${session.title}"? This cannot be undone.`)) return;
         try {
             setSessionBusy(true);
+            // Xoá chat -> huỷ stream đang chạy của chat đó (nếu có).
+            if (session.id === notebook?.sessionId) stopSession(session.id);
+            forgetSession(session.id);
             await studyApi.deleteSession(session.id);
             await refreshSessions();
             if (session.id === notebook?.sessionId) {
@@ -1384,7 +1602,9 @@ const Conversation = ({
             });
             applyNotebook(data);
             const added = (data?.sources || []).find((source) => source.documentId === documentId);
-            setSuggestions(buildSuggestionsAfterSources(data?.sources || sources, added?.name));
+            patchSession(notebook.sessionId, {
+                suggestions: buildSuggestionsAfterSources(data?.sources || sources, added?.name),
+            });
             showToast("Source added to this chat.", "success");
         } catch (err) {
             showToast(err.message || "Unable to add this source.", "error");
@@ -1440,6 +1660,7 @@ const Conversation = ({
                     className="studio-column left-tools-panel"
                     style={{ width: `${leftWidth}px`, flexShrink: 0 }}
                 >
+                    <CustomScroll className="left-tools-scroll">
                     <div className="chat-sessions-block">
                         <div className="chat-sessions-head">
                             <h3>Chats</h3>
@@ -1625,6 +1846,7 @@ const Conversation = ({
                             )}
                         </div>
                     </div>
+                    </CustomScroll>
                 </aside>
 
                 {/* Thanh kéo Resizer bên trái */}
@@ -2410,6 +2632,13 @@ const Conversation = ({
                                 <p className="empty-subtext">Chưa có nguồn tài liệu nào.</p>
                             ) : (
                                 sources.map((item) => {
+                                    const ingestInfo = sourceIngest[item.documentId];
+                                    const stuck = sourceIsStuck(item);
+                                    const processing =
+                                        !stuck &&
+                                        (isProcessingStatus(item.status) ||
+                                            isProcessingStatus(ingestInfo?.status));
+                                    const failed = stuck || isFailedStatus(item.status);
                                     const cited =
                                         focusedCitation &&
                                         (focusedCitation.citation.document_id ===
@@ -2428,18 +2657,37 @@ const Conversation = ({
                                                     sourceRefs.current.delete(item.attachmentId);
                                                 }
                                             }}
-                                            className={`source-card-item ${item.checked ? "selected" : ""}${cited ? " is-cited" : ""}`}
+                                            className={`source-card-item ${item.checked ? "selected" : ""}${cited ? " is-cited" : ""}${processing ? " is-processing" : ""}`}
                                             onClick={() => handleToggleSource(item)}
+                                            aria-disabled={processing || undefined}
                                         >
                                         <div className="source-icon-wrap">
                                             {getFileIcon(item.type)}
                                         </div>
                                         <div className="source-info-col">
                                             <strong title={item.name}>{item.name}</strong>
-                                            <small>{item.size}</small>
+                                            <small>
+                                                {processing ? (
+                                                    <span className="source-ingest-status is-processing">
+                                                        <Loader2 size={11} className="ws-spinner" />
+                                                        Đang xử lý
+                                                        {typeof ingestInfo?.progress === "number"
+                                                            ? ` ${Math.round(ingestInfo.progress * 100)}%`
+                                                            : "…"}
+                                                    </span>
+                                                ) : failed ? (
+                                                    <span className="source-ingest-status is-failed">
+                                                        Lỗi xử lý
+                                                    </span>
+                                                ) : (
+                                                    item.size
+                                                )}
+                                            </small>
                                         </div>
                                         <div className="source-checkbox-col">
-                                            {busySourceId === item.attachmentId ? (
+                                            {processing ? (
+                                                <Loader2 size={15} className="ws-spinner" />
+                                            ) : busySourceId === item.attachmentId ? (
                                                 <Loader2 size={15} className="ws-spinner" />
                                             ) : item.checked ? (
                                                 <CheckSquare
@@ -2470,25 +2718,37 @@ const Conversation = ({
                 </aside>
             </div>
 
-            <FlashcardReviewModal
-                open={studyModal === "flashcards"}
-                workspaceId={workspaceId || notebook?.workspaceId}
-                sessionId={notebook?.sessionId}
-                onClose={() => setStudyModal(null)}
-                onChanged={reloadProgress}
-            />
-            <QuizModal
-                open={studyModal === "quiz"}
-                workspaceId={workspaceId || notebook?.workspaceId}
-                sessionId={notebook?.sessionId}
-                onClose={() => setStudyModal(null)}
-                onChanged={reloadProgress}
-            />
-            <CompareTableModal
-                open={Boolean(compareData)}
-                data={compareData}
-                onClose={() => setCompareData(null)}
-            />
+            {studyModal === "flashcards" && (
+                <ChunkBoundary label="Đang mở thẻ ghi nhớ…">
+                    <FlashcardReviewModal
+                        open
+                        workspaceId={workspaceId || notebook?.workspaceId}
+                        sessionId={notebook?.sessionId}
+                        onClose={() => setStudyModal(null)}
+                        onChanged={reloadProgress}
+                    />
+                </ChunkBoundary>
+            )}
+            {studyModal === "quiz" && (
+                <ChunkBoundary label="Đang mở quiz…">
+                    <QuizModal
+                        open
+                        workspaceId={workspaceId || notebook?.workspaceId}
+                        sessionId={notebook?.sessionId}
+                        onClose={() => setStudyModal(null)}
+                        onChanged={reloadProgress}
+                    />
+                </ChunkBoundary>
+            )}
+            {compareData && (
+                <ChunkBoundary label="Đang mở bảng so sánh…">
+                    <CompareTableModal
+                        open
+                        data={compareData}
+                        onClose={() => setCompareData(null)}
+                    />
+                </ChunkBoundary>
+            )}
 
             {/* MODAL TẠO GHI CHÚ */}
             {isNoteModalOpen && (

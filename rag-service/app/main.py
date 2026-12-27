@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import router as api_router
+from app.api.v2.router import router as api_v2_router
 from app.core.backend_client import BackendRegistry
 from app.core.errors import install_error_handlers
 from app.core.logging import setup_logging
@@ -197,6 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware, header_name=resolved_settings.app.request_id_header)
     install_error_handlers(app)
     app.include_router(api_router, prefix="/api/v1")
+    app.include_router(api_v2_router, prefix="/api/v2")
     return app
 
 

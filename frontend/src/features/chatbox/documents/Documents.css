@@ -98,6 +98,100 @@
     color: var(--success);
 }
 
+/* Thanh tiến trình upload -> parse -> chunk -> done */
+.upload-progress-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background-color: var(--surface-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.upload-progress-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.upload-progress-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.upload-progress-name {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 45%;
+}
+
+.upload-progress-stage {
+    flex: 1;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.upload-progress-row.is-failed .upload-progress-stage,
+.upload-progress-row.is-needs_ocr .upload-progress-stage {
+    color: var(--warning, #b45309);
+    font-weight: 600;
+}
+
+.upload-progress-dismiss {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.upload-progress-dismiss:hover {
+    background-color: var(--surface-sunken-2);
+    color: var(--text-primary);
+}
+
+.upload-progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background-color: var(--surface-sunken-2, #eef2f7);
+    overflow: hidden;
+}
+
+.upload-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.35s ease, background-color 0.2s ease;
+}
+
+.upload-progress-row.is-done .upload-progress-fill {
+    background-color: var(--success, #16a34a);
+}
+
+.upload-progress-row.is-failed .upload-progress-fill,
+.upload-progress-row.is-needs_ocr .upload-progress-fill {
+    background-color: var(--danger, #dc2626);
+}
+
 .document-action-notice {
     position: absolute;
     top: 8px;
@@ -2800,11 +2894,39 @@
     align-items: center;
 }
 
+/* PDF cuộn nhiều trang: chỉ render canvas các trang gần vùng đang xem, các
+   trang khác là placeholder cùng chiều cao. */
+.pdf-document--scroll {
+    width: 100%;
+    max-width: 100%;
+}
+
+.pdf-scroll-viewport {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 0 32px;
+}
+
 .pdf-page {
     background-color: #ffffff;
     box-shadow: var(--viewer-page-shadow);
     border-radius: 2px;
     overflow: hidden;
+}
+
+.pdf-page-canvas {
+    border-radius: 2px;
+}
+
+.pdf-page--placeholder {
+    display: block;
+    background-color: var(--surface-card);
+    border-radius: 2px;
+    box-shadow: var(--viewer-page-shadow);
+    opacity: 0.55;
 }
 
 .pdf-page canvas {

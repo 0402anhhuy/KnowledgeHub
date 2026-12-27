@@ -9,11 +9,31 @@ import KnowledgeUniverse from "./KnowledgeUniverse.jsx";
  * Enter gửi, Shift+Enter xuống dòng. Gửi xong HomePage tạo chat mới + chuyển /chat.
  * Nền "Vũ trụ tri thức" (three.js, lazy load) nằm sau nội dung, không chặn click.
  */
+const QUICK_ASK_DRAFT_KEY = "rag:home-quick-ask-draft";
+
+const readDraft = () => {
+    try {
+        return window.sessionStorage.getItem(QUICK_ASK_DRAFT_KEY) || "";
+    } catch {
+        return "";
+    }
+};
+
 const QuickAskCard = ({ models = [], onSend }) => {
-    const [text, setText] = useState("");
+    // Giữ nháp câu hỏi qua các lần rời/mở lại trang Home (trang giờ được lazy + unmount).
+    const [text, setText] = useState(readDraft);
     const [modelValue, setModelValue] = useState("auto");
     const [sending, setSending] = useState(false);
     const textareaRef = useRef(null);
+
+    useEffect(() => {
+        try {
+            if (text) window.sessionStorage.setItem(QUICK_ASK_DRAFT_KEY, text);
+            else window.sessionStorage.removeItem(QUICK_ASK_DRAFT_KEY);
+        } catch {
+            // sessionStorage có thể bị chặn; nháp chỉ sống trong lần mount hiện tại.
+        }
+    }, [text]);
 
     useEffect(() => {
         setModelValue((prev) =>

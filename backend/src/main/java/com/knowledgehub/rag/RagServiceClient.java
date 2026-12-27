@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -60,6 +61,22 @@ public class RagServiceClient {
                 .connectTimeout(connectTimeout)
                 .build();
         this.maxRetries = Math.max(0, Math.min(maxRetries, 3));
+    }
+
+    /** Trạng thái ingest + progress (0..1) của một document từ rag-service v2. */
+    public Map<String, Object> documentStatus(String documentId, RagCallContext context) {
+        Map<String, Object> response = execute(() -> requireBody(client.get()
+                .uri("/api/v2/documents/{documentId}/status", documentId)
+                .headers(principalHeaders(context))
+                .retrieve()
+                .body(MAP_TYPE)));
+        Object raw = response.get("data");
+        if (raw instanceof Map<?, ?> data) {
+            Map<String, Object> result = new HashMap<>();
+            data.forEach((key, value) -> result.put(String.valueOf(key), value));
+            return result;
+        }
+        return Map.of();
     }
 
     public Map<String, Object> health() {
@@ -232,6 +249,27 @@ public class RagServiceClient {
             String documentId,
             String courseCode,
             RagCallContext context) {
+        return indexDocument(content, filename, workspaceId, documentId, courseCode, null, context);
+    }
+
+    /**
+     * Upload file lên rag-service v2 (async 202) và trả số chunk ban đầu.
+     *
+     * <p>
+     * Khi rag-service trả 202 (đang xử lý nền), giá trị trả về là {@code null}
+     * để caller biết document chưa sẵn sàng; trạng thái cuối được lấy qua
+     * {@link #documentStatus(String, RagCallContext)}. Khi file trùng checksum
+     * (200, deduplicated) hoặc đồng bộ cũ (ready) thì trả số chunk.
+     * </p>
+     */
+    public Integer indexDocumentAsync(
+            byte[] content,
+            String filename,
+            String workspaceId,
+            String documentId,
+            String courseCode,
+            UUID sessionId,
+            RagCallContext context) {
         ByteArrayResource file = new ByteArrayResource(content) {
             @Override
             public String getFilename() {
@@ -245,23 +283,53 @@ public class RagServiceClient {
         parts.part("workspaceId", workspaceId);
         parts.part("documentId", documentId);
         parts.part("courseCode", courseCode);
-        parts.part("waitUntilReady", "true");
+        if (sessionId != null) {
+            parts.part("sessionId", sessionId.toString());
+        }
         Map<String, Object> response = execute(() -> requireBody(client.post()
-                .uri("/api/v1/documents/upload")
+                .uri("/api/v2/documents/upload")
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .headers(principalHeaders(context))
                 .body(parts.build())
                 .retrieve()
                 .body(MAP_TYPE)));
         Object rawData = response.get("data");
-        if (!(rawData instanceof Map<?, ?> data) || !"ready".equals(data.get("document_status"))) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service did not finish document indexing");
+        if (!(rawData instanceof Map<?, ?> data)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service returned invalid upload response");
+        }
+        Object rawStatus = data.get("document_status");
+        String status = rawStatus == null ? "" : rawStatus.toString();
+        if ("needs_ocr".equals(status)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Tài liệu PDF không có lớp văn bản, cần OCR trước khi đọc được nội dung.");
+        }
+        if ("already_exists".equals(data.get("status")) || Boolean.TRUE.equals(data.get("deduplicated"))) {
+            Object chunkCount = data.get("chunk_count");
+            return chunkCount instanceof Number count ? count.intValue() : 0;
+        }
+        // 202 accepted: indexing continues in the background; no chunk count yet.
+        if ("queued".equals(status) || "processing".equals(status) || "queued".equals(data.get("status"))) {
+            return null;
         }
         Object chunkCount = data.get("chunk_count");
-        if (!(chunkCount instanceof Number count)) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "RAG service returned no indexed chunk count");
+        if (chunkCount instanceof Number count) {
+            return count.intValue();
         }
-        return count.intValue();
+        return null;
+    }
+
+    public int indexDocument(
+            byte[] content,
+            String filename,
+            String workspaceId,
+            String documentId,
+            String courseCode,
+            UUID sessionId,
+            RagCallContext context) {
+        Integer chunkCount = indexDocumentAsync(
+                content, filename, workspaceId, documentId, courseCode, sessionId, context);
+        return chunkCount == null ? 0 : chunkCount;
     }
 
     /**

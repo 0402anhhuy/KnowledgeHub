@@ -14,6 +14,8 @@ public enum RagDocumentStatus {
     PROCESSING("processing"),
     READY("ready"),
     FAILED("failed"),
+    /** PDF không có lớp text / quá nhiều trang trống: cần OCR trước khi index. */
+    NEEDS_OCR("needs_ocr"),
     DELETED("deleted");
 
     private final String wireValue;

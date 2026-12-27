@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BookOpen, Menu } from "lucide-react";
 import { academyProjectApi } from "@/api/academyProjects.js";
@@ -6,15 +6,18 @@ import { documentApi } from "@/api/documents.js";
 import BrandLogo from "@/components/logo/BrandLogo.jsx";
 import Snowfall from "@/components/effects/Snowfall.jsx";
 import Breadcrumb from "@/components/ui/Breadcrumb.jsx";
+import ChunkBoundary from "@/components/ui/ChunkBoundary.jsx";
 import Spinner from "@/components/ui/Spinner.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
 import { clearSession } from "@/lib/session";
-import Conversation from "@/features/chatbox/conversations/Conversation.jsx";
-import Documents from "@/features/chatbox/documents/Documents.jsx";
-import HomePage from "@/features/home/HomePage.jsx";
 import SidebarRail from "@/features/sidebar/SidebarRail.jsx";
 import { SIDEBAR_NAV } from "@/features/sidebar/nav.js";
-import GalaxyView from "@/features/galaxy/GalaxyView.jsx";
+
+// Các màn hình được tách chunk riêng, chỉ tải khi tab tương ứng được mở.
+const Conversation = lazy(() => import("@/features/chatbox/conversations/Conversation.jsx"));
+const Documents = lazy(() => import("@/features/chatbox/documents/Documents.jsx"));
+const HomePage = lazy(() => import("@/features/home/HomePage.jsx"));
+const GalaxyView = lazy(() => import("@/features/galaxy/GalaxyView.jsx"));
 
 import "@/features/chatbox/Chatbox.css";
 import "@/app/ChatboxApp.css";
@@ -274,41 +277,49 @@ const ChatboxApp = () => {
                     )}
 
                     {!loading && !error && workspace && activeTab === "home" && (
-                        <HomePage
-                            workspace={workspace}
-                            onStartChat={handleStartChat}
-                            onOpenSources={() => navigate("/sources")}
-                        />
+                        <ChunkBoundary label="Đang mở trang chủ…">
+                            <HomePage
+                                workspace={workspace}
+                                onStartChat={handleStartChat}
+                                onOpenSources={() => navigate("/sources")}
+                            />
+                        </ChunkBoundary>
                     )}
 
                     {!loading && !error && workspace && activeTab === "chat" && (
-                        <Conversation
-                            key={conversationKey}
-                            workspaceId={workspace.id}
-                            onLaunchTool={handleLaunchTool}
-                            initialDocument={conversationRequest?.document || null}
-                            initialPrompt={conversationRequest?.prompt || ""}
-                            initialSessionId={conversationRequest?.sessionId || null}
-                        />
+                        <ChunkBoundary label="Đang mở chat…">
+                            <Conversation
+                                key={conversationKey}
+                                workspaceId={workspace.id}
+                                onLaunchTool={handleLaunchTool}
+                                initialDocument={conversationRequest?.document || null}
+                                initialPrompt={conversationRequest?.prompt || ""}
+                                initialSessionId={conversationRequest?.sessionId || null}
+                            />
+                        </ChunkBoundary>
                     )}
 
                     {!loading && !error && workspace && activeTab === "sources" && (
-                        <Documents
-                            key={`sources-${workspace.id}`}
-                            workspaceId={workspace.id}
-                            onLaunchTool={handleLaunchTool}
-                            onAskTutor={handleAskTutor}
-                            focusDocumentId={focusDocumentId}
-                        />
+                        <ChunkBoundary label="Đang mở tài liệu…">
+                            <Documents
+                                key={`sources-${workspace.id}`}
+                                workspaceId={workspace.id}
+                                onLaunchTool={handleLaunchTool}
+                                onAskTutor={handleAskTutor}
+                                focusDocumentId={focusDocumentId}
+                            />
+                        </ChunkBoundary>
                     )}
 
                     {!loading && !error && workspace && activeTab === "galaxy" && (
-                        <GalaxyView
-                            documents={galaxyDocuments}
-                            onOpenDocument={handleOpenDocument}
-                            onRefresh={loadGalaxyDocuments}
-                            loading={galaxyLoading}
-                        />
+                        <ChunkBoundary label="Đang mở Galaxy…">
+                            <GalaxyView
+                                documents={galaxyDocuments}
+                                onOpenDocument={handleOpenDocument}
+                                onRefresh={loadGalaxyDocuments}
+                                loading={galaxyLoading}
+                            />
+                        </ChunkBoundary>
                     )}
                 </main>
             </div>

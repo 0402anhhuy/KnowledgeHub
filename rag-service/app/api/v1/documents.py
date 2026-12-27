@@ -41,6 +41,10 @@ def _registry(request: Request) -> BackendRegistry:
         raise RuntimeError("backend registry is not initialized")
     return registry
 
+# NOTE: upload endpoints below are versioned as /api/v1/documents/upload (sync,
+# legacy) and /api/v2/documents/upload (async 202 + polling). The v2 router lives
+# in ``app.api.v2.documents``.
+
 
 def _queue(request: Request) -> DurableIngestQueue:
     queue = getattr(request.app.state, "ingest_queue", None)
@@ -77,6 +81,7 @@ async def upload_document(
     workspace_id: Annotated[str | None, Form(alias="workspaceId")] = None,
     course_code: Annotated[str | None, Form(alias="courseCode")] = None,
     document_id: Annotated[str | None, Form(alias="documentId")] = None,
+    session_id: Annotated[str | None, Form(alias="sessionId")] = None,
     wait_until_ready: Annotated[bool, Form(alias="waitUntilReady")] = False,
 ) -> JSONResponse:
     _ensure_scope(principal, workspace_id)
@@ -170,7 +175,7 @@ async def upload_document(
                 "filename": safe_name,
                 "sourcePath": str(source_path),
                 "checksum": checksum,
-                "metadata": {"content_type": file.content_type},
+                "metadata": {"content_type": file.content_type, "session_id": session_id},
             },
         )
         job = await asyncio.to_thread(

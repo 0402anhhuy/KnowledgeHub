@@ -1051,7 +1051,8 @@ public class StudyServiceImpl implements StudyService {
                 ? document.getFileSizeFormatted()
                 : formatSize(document.getFileSizeBytes()),
                 attachment.isChecked(),
-                document.getStoragePath() != null && !document.getStoragePath().isBlank());
+                document.getStoragePath() != null && !document.getStoragePath().isBlank(),
+                document.getStatus() == null ? null : document.getStatus().name());
     }
 
     private StudyWorkspaceResponse.Message toMessage(ChatMessage message) {

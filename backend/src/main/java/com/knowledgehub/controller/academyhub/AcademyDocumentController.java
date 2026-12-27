@@ -5,11 +5,14 @@ import com.knowledgehub.dto.request.DocumentUpdateRequest;
 import com.knowledgehub.dto.response.DocumentResponse;
 import com.knowledgehub.entity.DocumentStatus;
 import com.knowledgehub.entity.User;
+import com.knowledgehub.rag.RagCallContext;
+import com.knowledgehub.rag.RagServiceClient;
 import com.knowledgehub.rag.RagWorkspaceAccess;
 import com.knowledgehub.service.interfaces.DocumentService;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -26,16 +29,18 @@ public class AcademyDocumentController {
 
     private final DocumentService documentService;
     private final RagWorkspaceAccess workspaceAccess;
+    private final RagServiceClient ragServiceClient;
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentResponse> uploadDocument(
             @AuthenticationPrincipal User user,
             @RequestParam("file") MultipartFile file,
             @RequestParam("workspaceId") UUID workspaceId,
-            @RequestParam(value = "courseCode", defaultValue = "GEN") String courseCode) throws IOException {
+            @RequestParam(value = "courseCode", defaultValue = "GEN") String courseCode,
+            @RequestParam(value = "sessionId", required = false) UUID sessionId) throws IOException {
         workspaceAccess.requireReadAccess(user.getId(), workspaceId, List.of());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(documentService.upload(file, workspaceId, courseCode, user.getId()));
+                .body(documentService.upload(file, workspaceId, courseCode, user.getId(), sessionId));
     }
 
     @PostMapping("/import-url")
@@ -108,6 +113,24 @@ public class AcademyDocumentController {
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
                 .body(resource);
+    }
+
+    @GetMapping("/{id}/ingest-status")
+    public ResponseEntity<Map<String, Object>> ingestStatus(
+            @AuthenticationPrincipal User user, @PathVariable UUID id) {
+        requireDocumentAccess(user, id);
+        DocumentResponse document = documentService.getById(id);
+        UUID workspaceId = document.workspaceId();
+        RagCallContext context = RagCallContext.of(user.getId(), null, workspaceId);
+        Map<String, Object> status = ragServiceClient.documentStatus(id.toString(), context);
+        Object rawStatus = status.get("status");
+        Object rawChunks = status.get("total_chunks");
+        Integer chunkCount = rawChunks instanceof Number number ? number.intValue() : null;
+        // Đồng bộ trạng thái cuối vào Document để danh sách tài liệu hiển thị đúng.
+        if (rawStatus != null) {
+            documentService.syncIngestStatus(id, rawStatus.toString(), chunkCount);
+        }
+        return ResponseEntity.ok(status);
     }
 
     @PatchMapping("/{id}")

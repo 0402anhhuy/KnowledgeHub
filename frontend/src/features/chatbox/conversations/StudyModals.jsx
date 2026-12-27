@@ -10,9 +10,11 @@ import {
     X,
     XCircle,
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import { studyApi } from "@/api";
 import { useToast } from "@/context/ToastContext.jsx";
+
+// xlsx (~400KB) chỉ tải khi người dùng bấm xuất Excel ở bảng so sánh.
+const loadXlsx = () => import("xlsx");
 
 const ModalShell = ({ open, title, eyebrow, icon, onClose, wide = false, children }) => {
     if (!open) return null;
@@ -476,7 +478,8 @@ export const CompareTableModal = ({ open, data, onClose }) => {
     const columns = useMemo(() => (Array.isArray(data?.columns) ? data.columns : []), [data]);
     const rows = useMemo(() => (Array.isArray(data?.rows) ? data.rows : []), [data]);
 
-    const exportExcel = () => {
+    const exportExcel = async () => {
+        const XLSX = await loadXlsx();
         const sheet = XLSX.utils.aoa_to_sheet([columns, ...rows]);
         const book = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(book, sheet, "So sánh");

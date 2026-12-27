@@ -5,5 +5,7 @@ public enum DocumentStatus {
     UPLOADED,
     PROCESSING,
     READY,
-    FAILED
+    FAILED,
+    /** Tài liệu cần OCR (PDF scan) trước khi dùng làm nguồn hỏi đáp. */
+    NEEDS_OCR
 }

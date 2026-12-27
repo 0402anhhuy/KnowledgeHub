@@ -93,6 +93,18 @@ public class RagIngestJobServiceImpl implements RagIngestJobService {
         RagIngestJob job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ServiceEntityNotFoundException("RAG ingest job not found: " + jobId));
         RagIngestJobStatus status = RagIngestJobStatus.fromWire(request.status());
+        RagIngestJobStatus current = job.getStatus();
+        // Bảo vệ trạng thái cuối: một bản cập nhật tiến độ đến muộn
+        // (running/queued) không được ghi đè succeeded/failed/deleted. Nếu không,
+        // job kẹt RUNNING vĩnh viễn → ingest-status trả "processing" mãi → FE
+        // poll vô hạn và document không bao giờ READY.
+        if (current != null
+                && (current == RagIngestJobStatus.SUCCEEDED
+                        || current == RagIngestJobStatus.FAILED
+                        || current == RagIngestJobStatus.DELETED)
+                && (status == RagIngestJobStatus.RUNNING || status == RagIngestJobStatus.QUEUED)) {
+            return toResponse(job);
+        }
         job.setStatus(status);
         if (request.totalChunks() != null) {
             job.setTotalChunks(request.totalChunks());

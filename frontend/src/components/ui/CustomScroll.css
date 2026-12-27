@@ -1,0 +1,72 @@
+/* Khung cuộn có thanh cuộn tự vẽ (thay scrollbar mặc định của trình duyệt). */
+.custom-scroll {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.custom-scroll-viewport {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    /* Ẩn scrollbar native (đã có thumb tự vẽ). */
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    outline: none;
+}
+
+.custom-scroll-viewport::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+}
+
+.custom-scroll-content {
+    min-height: min-content;
+}
+
+/* Track + thumb tự vẽ */
+.custom-scroll-track {
+    position: absolute;
+    top: 4px;
+    right: 2px;
+    bottom: 4px;
+    width: 8px;
+    border-radius: 999px;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+.custom-scroll:hover .custom-scroll-track,
+.custom-scroll.is-dragging .custom-scroll-track,
+.custom-scroll:focus-within .custom-scroll-track {
+    opacity: 1;
+}
+
+.custom-scroll-thumb {
+    width: 100%;
+    min-height: 24px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    box-sizing: border-box;
+    border: 2px solid transparent;
+    background-clip: content-box;
+    cursor: grab;
+    transition: background 0.15s ease;
+}
+
+.custom-scroll-thumb:hover,
+.custom-scroll.is-dragging .custom-scroll-thumb {
+    background: var(--text-faint);
+    background-clip: content-box;
+}
+
+.custom-scroll.is-dragging .custom-scroll-thumb {
+    cursor: grabbing;
+}

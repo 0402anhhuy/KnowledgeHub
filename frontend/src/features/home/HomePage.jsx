@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { documentApi, providerApi, studyApi } from "@/api";
 import { academyProjectApi } from "@/api/academyProjects.js";
 import { useToast } from "@/context/ToastContext.jsx";
+import { useChatStream } from "@/context/ChatStreamContext.jsx";
 import { useAsyncData } from "@/hooks/useAsyncData.js";
 import { getSessionUser } from "@/lib/session";
-import {
-    FlashcardReviewModal,
-    QuizModal,
-} from "@/features/chatbox/conversations/StudyModals.jsx";
+import ChunkBoundary from "@/components/ui/ChunkBoundary.jsx";
 import HomeHeader from "./components/HomeHeader.jsx";
 import QuickAskCard from "./components/QuickAskCard.jsx";
 import ContinueLearning from "./components/ContinueLearning.jsx";
@@ -17,6 +15,18 @@ import RecentSourcesCard from "./components/RecentSourcesCard.jsx";
 import UrlImportCard from "./components/UrlImportCard.jsx";
 import NewUserGuide from "./components/NewUserGuide.jsx";
 import StudioPickerModal from "./components/StudioPickerModal.jsx";
+
+// Modal học tập chỉ tải khi người dùng mở (tránh kéo StudyModals vào chunk HomePage).
+const FlashcardReviewModal = lazy(() =>
+    import("@/features/chatbox/conversations/StudyModals.jsx").then((mod) => ({
+        default: mod.FlashcardReviewModal,
+    })),
+);
+const QuizModal = lazy(() =>
+    import("@/features/chatbox/conversations/StudyModals.jsx").then((mod) => ({
+        default: mod.QuizModal,
+    })),
+);
 import {
     MOCK_CHATS,
     MOCK_PROGRESS,
@@ -56,6 +66,7 @@ const byCreatedDesc = (a, b) =>
 const HomePage = ({ workspace, onStartChat, onOpenSources }) => {
     const workspaceId = workspace?.id || null;
     const { showToast } = useToast();
+    const { sendPrompt, patchSession } = useChatStream();
     const sessionUser = getSessionUser();
     const previewMode = useMemo(() => getHomePreviewMode(), []);
     const fileInputRef = useRef(null);
@@ -227,7 +238,14 @@ const HomePage = ({ workspace, onStartChat, onOpenSources }) => {
             if (!sessionId) throw new Error("Không tạo được chat mới.");
 
             const { provider, model } = parseModelValue(modelValue);
-            await studyApi.sendMessage(sessionId, prompt, { provider, model });
+            // Nếu createSession đã trả về StudyWorkspaceResponse của session mới,
+            // đặt luôn làm snapshot ban đầu để Chat hiển thị được ngay (kể cả khi
+            // câu trả lời còn đang chạy nền).
+            if (created?.sessionId) patchSession(sessionId, { notebook: created });
+            const result = await sendPrompt(sessionId, { text: prompt, provider, model });
+            if (!result?.ok && !result?.aborted) {
+                throw result?.error || new Error("Không gửi được câu hỏi.");
+            }
             onStartChat?.({ sessionId, workspace: notebook });
             return true;
         } catch (err) {
@@ -418,23 +436,27 @@ const HomePage = ({ workspace, onStartChat, onOpenSources }) => {
             />
 
             {studyModal === "flashcards" && (
-                <FlashcardReviewModal
-                    open
-                    workspaceId={workspaceId}
-                    sessionId={latestSessionId}
-                    onClose={() => setStudyModal(null)}
-                    onChanged={progressAsync.reload}
-                />
+                <ChunkBoundary label="Đang mở thẻ ghi nhớ…">
+                    <FlashcardReviewModal
+                        open
+                        workspaceId={workspaceId}
+                        sessionId={latestSessionId}
+                        onClose={() => setStudyModal(null)}
+                        onChanged={progressAsync.reload}
+                    />
+                </ChunkBoundary>
             )}
 
             {studyModal === "quiz" && (
-                <QuizModal
-                    open
-                    workspaceId={workspaceId}
-                    sessionId={latestSessionId}
-                    onClose={() => setStudyModal(null)}
-                    onChanged={progressAsync.reload}
-                />
+                <ChunkBoundary label="Đang mở quiz…">
+                    <QuizModal
+                        open
+                        workspaceId={workspaceId}
+                        sessionId={latestSessionId}
+                        onClose={() => setStudyModal(null)}
+                        onChanged={progressAsync.reload}
+                    />
+                </ChunkBoundary>
             )}
         </div>
     );

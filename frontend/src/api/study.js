@@ -38,11 +38,12 @@ export const studyApi = {
 
     // Upload file vào workspace của notebook (courseCode = NOTEBOOK để tách khỏi
     // tài liệu khóa học), rồi gắn document vừa tạo làm nguồn.
-    uploadSource: (file, workspaceId) => {
+    uploadSource: (file, workspaceId, sessionId = null) => {
         const formData = new FormData();
         formData.append("file", file);
         formData.append("workspaceId", workspaceId);
         formData.append("courseCode", "NOTEBOOK");
+        if (sessionId) formData.append("sessionId", sessionId);
         return request("/documents/upload", { method: "POST", body: formData });
     },
 
@@ -52,9 +53,9 @@ export const studyApi = {
             body: JSON.stringify(source),
         }),
 
-    // Nhập URL/YouTube thành tài liệu mới trong workspace rồi gắn làm nguồn chat.
+    // Gắn nguồn cho notebook (cần sessionId để dedup hash theo từng notebook).
     importUrlSource: async (sessionId, url, workspaceId) => {
-        const uploaded = await documentApi.importUrl(url, workspaceId, "NOTEBOOK");
+        const uploaded = await documentApi.importUrl(url, workspaceId, "NOTEBOOK", sessionId);
         const document = uploaded?.document || uploaded;
         return request(`/study/sessions/${sessionId}/sources`, {
             method: "POST",
