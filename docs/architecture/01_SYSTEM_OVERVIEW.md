@@ -161,14 +161,21 @@ flowchart TB
 
 ### 4.3. Data Ownership (điểm mấu chốt)
 
-- **Backend PostgreSQL là source-of-truth** cho catalog: document, chunk metadata,
-  ingest job, chat session/message, note, token, provider credential.
-- **RAG Service chỉ giữ trạng thái suy dẫn**: BM25 index, vector, embedding cache,
-  file upload local; mọi thay đổi catalog đi qua `BackendRegistry` (`/api/rag/**`).
-- **Vector/BM25 có thể rebuild** từ chunk catalog (worker `rebuild_indexes`).
-- **Upload file** hiện lưu ở cả backend (`APP_STORAGE_UPLOAD_DIR`) và rag
-  (`UPLOAD__DIRECTORY`) → cần chốt một owner (đề xuất Rag Service chịu ingest,
-  Backend chỉ lưu để preview/download ⇒ hoặc ngược lại; xem Open Questions).
+- **Backend/PostgreSQL** là source of truth cho catalog nghiệp vụ: document metadata,
+  chunk metadata, ingest job, chat session/message, note, token và provider credential.
+- **Backend là owner mục tiêu của original binary** và quyền truy cập file. Python không
+  được trở thành nguồn sự thật thứ hai cho file gốc.
+- **RAG Service** sở hữu execution state và dữ liệu dẫn xuất: BM25 index, vector,
+  embedding cache, normalized artifacts/chunks do pipeline tạo. Catalog mutation
+  phải đi qua `BackendRegistry` (`/api/rag/**`).
+- **Hiện trạng upload:** Backend có `APP_STORAGE_UPLOAD_DIR`; RAG Service có
+  `UPLOAD__DIRECTORY` và v2 upload flow ghi bản file phía RAG. Vì vậy có thể tồn tại
+  hai bản vật lý trong luồng hiện tại. Tài liệu này phân loại bản RAG là **staging copy
+  phục vụ xử lý**, không phải bản gốc có thẩm quyền; cần cleanup sau khi ingest hoặc
+  chuyển sang immutable object key dùng chung. Việc worker khác replica đọc được file
+  phải được chứng minh trước khi bật multi-replica.
+- **Vector/BM25 có thể rebuild** từ chunk catalog hoặc normalized artifact đã lưu,
+  tùy contract cuối cùng; index không phải bản gốc của tài liệu.
 
 ---
 
