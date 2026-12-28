@@ -370,14 +370,15 @@ sequenceDiagram
   participant V as Vector/BM25
 
   FE->>BE: POST /api/documents/upload (multipart, JWT)
-  BE->>BE: lưu file + tạo Document (status pending) + RagIngestJob
-  BE->>RS: POST /api/v2/documents/upload (X-API-Key, X-User-Id/Workspaces)
-  RS->>RS: validate file, hash dedup (workspace/session)
-  RS->>BE: register_document (documentId, sourcePath, checksum)
-  RS->>Q: enqueue_document(...)
-  RS->>BE: set_job_id(documentId, job.id)
+  BE->>BE: lưu original binary + tạo Document metadata
+  BE->>RS: POST /api/v2/documents/upload (legacy combined upload+enqueue; X-API-Key + principal)
+  RS->>RS: ghi staging copy, validate và hash/dedup
+  RS->>BE: register/synchronize RAG catalog + source reference
+  RS->>Q: yêu cầu Spring-owned job được worker xử lý
+  RS->>BE: cập nhật liên kết document/job
   RS-->>BE: 202 {job_id, document_id, status=queued}
-  BE-->>FE: 202/201 + document + job
+  BE-->>FE: response legacy gồm document + job/status
+  Note over BE,RS: Target: staging copy được cleanup; worker đọc original qua immutable shared object key.
   loop Client polls
     FE->>BE: GET /api/documents/{id}/ingest-status
     BE-->>FE: status + progress
