@@ -20,6 +20,8 @@
 
 ### 1.1 Board decision
 
+**Documentation remediation update:** the follow-up patch adds the canonical architecture index, labels the root README as a legacy application snapshot, clarifies P0.2 companion-document numbering, aligns original-file/staging ownership, models DocumentVersion/DocumentAsset, removes the documented module dependency cycle, defines a Core-owned ToolSource port, aligns API/Job status vocabularies, and constrains provider fallback. These are documentation corrections; they do not mean the corresponding runtime controls have been implemented.
+
 **NOT READY — do not declare Phase 0 accepted and do not treat Phase 1 foundation contracts as frozen yet.**
 
 The repository contains useful design work for API contracts, provider abstraction, job processing, security, and observability. The current architecture has a credible high-level separation:
@@ -63,8 +65,8 @@ Second-pass verification on branch `main` fetched all of the following successfu
 | Document | Availability on `main` at requested path | Review status | Main finding |
 |---|---|---|---|
 | 00_CODEBASE_AUDIT.md | Available | Reviewed | Strong source inventory, but root README is an older RAG Chatbox snapshot and does not describe the expanded repo state. |
-| 01_SYSTEM_OVERVIEW.md | Available | Reviewed | Good C4 overview; upload storage ownership is explicitly unresolved and some flows need alignment with P0.4/P0.8. |
-| 02_ARCHITECTURE_DESIGN.md | Available | Reviewed | Useful component and sequence diagrams; duplicate P0.2 task label and ambiguous Core↔Extension dependency direction. |
+| 01_SYSTEM_OVERVIEW.md | Available | Updated | C4 overview; Backend original binary is the target source of truth and RAG local copy is processing staging pending shared immutable storage. |
+| 02_ARCHITECTURE_DESIGN.md | Available | Updated | P0.2 companion to 01 is explicit; Core owns ToolSource port and optional MCP adapter implements it. |
 | 03_DOMAIN_DESIGN.md | Available | Reviewed | Broad domain map; backend dependency diagram contains a cycle despite text claiming no cycles. |
 | 04_DATABASE_DESIGN.md | Available | Reviewed | Good existing/proposed/future separation; storage/job queue ownership wording and legacy FK gaps need reconciliation with domain/source. |
 | 05_API_CONTRACT.md | Available | Reviewed | Strong observed/target separation, but document/job status and upload/storage contracts need reconciliation. |
@@ -75,13 +77,7 @@ Second-pass verification on branch `main` fetched all of the following successfu
 
 ### 2.1 Naming and document identity
 
-There is a numbering inconsistency between file sequence and task identity:
-
-- `09_SECURITY_AND_PERMISSION.md` is titled **P0.6**.
-- `10_OBSERVABILITY_AND_ERROR_HANDLING.md` is titled **P0.9**.
-- `05_API_CONTRACT.md`, `07_PROVIDER_ABSTRACTION.md`, and `08_JOB_PROCESSING.md` use matching P0.x labels.
-
-This may be intentional, but the distinction between **document index** and **task ID** is not stated consistently. Add metadata such as `Document: 09`, `Task: P0.6`, `Status`, `Last reviewed commit`, and `Supersedes` to every architecture document.
+`docs/architecture/README.md` is now the canonical index. It explicitly distinguishes filename/document order from Phase 0 task IDs: `01_SYSTEM_OVERVIEW.md` and `02_ARCHITECTURE_DESIGN.md` are companion documents under P0.2; `03_DOMAIN_DESIGN.md` is P0.3; subsequent task IDs follow the index. The root README now identifies itself as a legacy RAG Chatbox application snapshot and links to the full architecture baseline.
 
 ### 2.2 Cross-document consistency findings
 
@@ -106,17 +102,17 @@ This may be intentional, but the distinction between **document index** and **ta
 
 | ID | Documents | Finding | Required correction |
 |---|---|---|---|
-| DOC-01 | `00_CODEBASE_AUDIT.md` ↔ root `README.md` | README describes the older minimal RAG Chatbox while the audit describes the expanded RAG_HUB source tree. | Update README or explicitly label it as a historical distribution snapshot. |
-| DOC-02 | `01_SYSTEM_OVERVIEW.md` ↔ `04_DATABASE_DESIGN.md` ↔ `03_DOMAIN_DESIGN.md` | 01 says original uploads exist in both Backend and RAG upload directories; 03/04 assign original binary ownership to Backend and derived artifacts to RAG. | Document one authoritative original object and clarify whether RAG's local upload copy is transient staging, a duplicate, or legacy behavior. |
-| DOC-03 | `04_DATABASE_DESIGN.md` ↔ `08_JOB_PROCESSING.md` | 04 calls `DurableIngestQueue` the RAG Service queue, while 08 correctly describes it as a Python facade over Spring-owned durable job state. | Rename the concept in 04 to worker-side queue client/adapter; Spring remains job-state owner. |
-| DOC-04 | `03_DOMAIN_DESIGN.md` ↔ `04_DATABASE_DESIGN.md` | 03 does not model `DocumentVersion` as a first-class domain concept, while 04 proposes `document_versions` and `document_assets` as Phase 1 schema. | Add DocumentVersion/DocumentAsset ownership, invariants and lifecycle to the Document Domain before implementing the proposed schema. |
-| DOC-05 | `05_API_CONTRACT.md` ↔ `08_JOB_PROCESSING.md` | 05 target API separates binary upload (201) from explicit processing request (202); 08 documents the current v2 upload as a combined upload-and-enqueue flow (202). These can coexist as migration stages, but the transition is not specified. | Add a current→target migration table and define whether v2 remains an adapter that internally maps to upload + process. |
-| DOC-06 | `05_API_CONTRACT.md` ↔ `08_JOB_PROCESSING.md` | 05 examples use job status `PROCESSING` and generic enum examples include `SUCCEEDED`; 08's target job state machine uses `RUNNING` and terminal `COMPLETED`, while document status uses `PROCESSING/READY`. | Keep job and document state vocabularies separate and publish exact wire enums. |
-| DOC-07 | `02_ARCHITECTURE_DESIGN.md` ↔ `03_DOMAIN_DESIGN.md` | 02 Core↔Extension diagrams show arrows in both directions without defining port ownership; 03's RAG dependency diagram has `agent → mcp`, making optional MCP appear as a direct module dependency. | Define a Core-owned ToolSource port and an optional MCP adapter implementing it; verify core tests run with MCP package/config absent. |
-| DOC-08 | `03_DOMAIN_DESIGN.md` | Backend module dependency diagram contains `document → job → knowledge → document`, a cycle, while the text says no cycles are allowed. | Break the cycle using application-level orchestration/domain events or ports; redraw the graph and validate with ArchUnit. |
-| DOC-09 | `07_PROVIDER_ABSTRACTION.md` ↔ `09_SECURITY_AND_PERMISSION.md` | 07 describes environment-provider fallback when internal provider resolution is unavailable. That must not silently bypass workspace/project credential policy or hide an authorization/configuration failure. | Allow fallback only to an explicitly approved system-level provider for that task; never fallback on auth/permission errors. |
-| DOC-10 | `03_DOMAIN_DESIGN.md` ↔ `04_DATABASE_DESIGN.md` ↔ `05_API_CONTRACT.md` | Project and Workspace are modeled as separate aggregates in 03 and separate tables in 04, but README says each project equals one workspace; 05 correctly warns not to assume equivalence. | Decide and document the mapping; update legacy APIs and provider scope fields accordingly. |
-| DOC-11 | `04_DATABASE_DESIGN.md` | The file had one unmatched closing Markdown fence at EOF, which could affect rendering. | Fixed in commit `b5b625b`; a second-pass check now finds balanced fenced blocks across all reviewed architecture files. |
+| DOC-01 | `00_CODEBASE_AUDIT.md` ↔ root `README.md` | Root README was a minimal RAG Chatbox snapshot, not a full repository overview. | **Fixed:** README now labels its scope and links to the canonical architecture index. |
+| DOC-02 | `01_SYSTEM_OVERVIEW.md` ↔ `04_DATABASE_DESIGN.md` ↔ `03_DOMAIN_DESIGN.md` | Two physical upload paths exist in the current flow. | **Clarified as target:** Backend owns the original; RAG local file is processing staging only and must be cleaned or replaced by an immutable shared object reference. Runtime cleanup/storage migration remains open. |
+| DOC-03 | `04_DATABASE_DESIGN.md` ↔ `08_JOB_PROCESSING.md` | Queue terminology obscured Spring's ownership of durable job state. | **Fixed in docs:** Spring/PostgreSQL owns durable job state; `DurableIngestQueue` is a RAG-side worker client/facade. |
+| DOC-04 | `03_DOMAIN_DESIGN.md` ↔ `04_DATABASE_DESIGN.md` | `DocumentVersion`/`DocumentAsset` existed in proposed schema but not in the domain model. | **Fixed in docs:** domain concepts, ownership, invariants and version-scoped artifact rules are explicit; schema remains proposed. |
+| DOC-05 | `05_API_CONTRACT.md` ↔ `08_JOB_PROCESSING.md` | Current combined v2 upload and target two-step API lacked a migration bridge. | **Fixed in docs:** migration table keeps legacy upload as an adapter over target upload/process application services. |
+| DOC-06 | `05_API_CONTRACT.md` ↔ `08_JOB_PROCESSING.md` | Job and document statuses were mixed. | **Fixed in docs:** target Job enum is `QUEUED/RUNNING/RETRYING/COMPLETED/FAILED/CANCELLED`; Document has a separate lifecycle enum. |
+| DOC-07 | `02_ARCHITECTURE_DESIGN.md` ↔ `03_DOMAIN_DESIGN.md` | MCP appeared as a direct Core/agent dependency. | **Fixed in docs:** Core owns `ToolSource`; MCP client is an optional adapter. Runtime independence still requires tests. |
+| DOC-08 | `03_DOMAIN_DESIGN.md` | Backend module diagram contained a dependency cycle. | **Fixed in docs:** orchestration is moved to an application-level `document-processing` coordinator; domain modules no longer depend on each other for this flow. Add ArchUnit validation during implementation. |
+| DOC-09 | `07_PROVIDER_ABSTRACTION.md` ↔ `09_SECURITY_AND_PERMISSION.md` | Environment fallback could mask authorization/configuration errors. | **Fixed in docs:** fallback requires explicit approved system policy and is prohibited for auth, permission, tenant and deterministic configuration failures. |
+| DOC-10 | `03_DOMAIN_DESIGN.md` ↔ `04_DATABASE_DESIGN.md` ↔ `05_API_CONTRACT.md` | Project/Workspace mapping was contradicted by legacy README wording. | **Partially fixed:** README and domain doc no longer assert 1:1. Actual aggregate/ID mapping remains an ADR decision; no schema change is assumed. |
+| DOC-11 | `04_DATABASE_DESIGN.md` | One unmatched Markdown fence. | **Fixed previously:** commit `b5b625b`; revalidate all touched files after this patch. |
 
 ## 3. Architecture Issues
 
@@ -129,9 +125,9 @@ This may be intentional, but the distinction between **document index** and **ta
 **Impact:** Readers cannot reliably identify the authoritative baseline, task completion sequence, or which document supersedes another. This caused the first review to make an incorrect missing-file claim.
 
 **Required action:**
-- Add `docs/architecture/README.md` as the canonical index with filename, task ID, purpose, status, source commit and dependency links.
-- Correct the P0 task label for `02_ARCHITECTURE_DESIGN.md` and explicitly identify `03_DOMAIN_DESIGN.md` as P0.3.
-- Update root README to describe the current repository, or label it clearly as a historical/minimal distribution README.
+- Add `docs/architecture/README.md` as the canonical index with filename, task ID, purpose, status and reading order. **Completed.**
+- Clarify P0.2 companion-document numbering and identify `03_DOMAIN_DESIGN.md` as P0.3. **Completed.**
+- Label root README as a legacy/minimal application snapshot and link to the architecture index. **Completed.**
 - Add `Reviewed source commit` and `Observed vs Target` metadata consistently.
 
 **Exit criterion:** A new contributor can identify the current system baseline and read the documents in the intended order without inferring task IDs.
@@ -347,7 +343,7 @@ Phase 0 should be accepted only when the following evidence exists.
 ### Documentation and consistency
 
 - [x] P0.1–P0.4 documents are present at canonical paths.
-- [ ] Add a canonical architecture index and reconcile the root README with the current repository baseline.
+- [x] Add a canonical architecture index and label the root README as a legacy application snapshot.
 - [ ] Every architecture document states status, scope, source commit, and observed-vs-target convention.
 - [ ] System, domain, database, API, provider, job, security, and observability ownership tables agree.
 - [ ] `Project` vs `Workspace` terminology is resolved.
@@ -454,7 +450,7 @@ Phase 1 foundation is considered ready only when **all P0 checkboxes** in sectio
 
 The current repository demonstrates a sound direction, but it does not yet provide sufficient evidence to accept Phase 0 or freeze the Phase 1 foundation. The decision is driven by concrete blockers, not a subjective score:
 
-- P0.1–P0.4 exist, but task labels, root README baseline and cross-document decisions are inconsistent.
+- P0.1–P0.4 exist; index/README scope and key cross-document terminology have been reconciled, but domain and runtime decisions remain open.
 - Document lifecycle and normalized integration boundary are not canonical.
 - Job payload storage is tied to a local path despite separate service volumes.
 - Atomic job claiming is not demonstrated by the inspected repository query.
@@ -477,4 +473,4 @@ The current repository demonstrates a sound direction, but it does not yet provi
 
 The team may perform isolated technical spikes for PDF/Office/text parsing, parser benchmarking, and normalized-schema prototyping using fixtures. These spikes must not establish irreversible storage, lifecycle, or API assumptions. Do not label the Phase 1 foundation complete until the readiness checklist is satisfied.
 
-**Final Board statement:** KnowledgeHub has a promising modular architecture and several strong Phase 0 design artifacts. Nevertheless, the current evidence does not establish a replica-safe document pipeline, a canonical document/job contract, complete workspace isolation, or full Phase 0 documentation consistency. The board therefore records **NOT READY** and requires the exit conditions above before formal Phase 1 foundation implementation.
+**Final Board statement:** KnowledgeHub has a promising modular architecture and several strong Phase 0 design artifacts. The documentation inconsistencies identified in the second pass have been corrected or explicitly marked as unresolved decisions. Nevertheless, the current evidence does not establish a replica-safe document pipeline, complete workspace isolation, atomic job execution, or production fail-closed service security. The board therefore records **NOT READY** and requires the exit conditions above before formal Phase 1 foundation implementation.
