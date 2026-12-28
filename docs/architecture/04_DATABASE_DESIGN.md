@@ -36,7 +36,7 @@ Chưa kiểm chứng phía rag-service: cấu trúc collection Qdrant/FAISS th�
 | Keyword index | File `rag-service/data/bm25_index.jsonl` | BM25 |
 | Embedding cache | sqlite trong rag-service | Cache embedding |
 | File storage | Filesystem cục bộ `storage/documents` (volume `backend_storage`) | File gốc người dùng upload |
-| Queue | `DurableIngestQueue` trong rag-service | Hàng đợi ingest bền vững (chi tiết cài đặt chưa kiểm chứng) |
+| Job state / queue ownership | `RagIngestJob` và trạng thái durable do Spring/PostgreSQL quản lý; `DurableIngestQueue` phía RAG là worker-side queue client/facade gọi Backend API | Spring là source of truth cho job state; Python poll/claim/execute qua internal API, không sở hữu một durable queue độc lập |
 | Cache | Cache provider config trong bộ nhớ (`app.provider-cache-ttl=PT60S`), rate limit memory/Redis (tùy chọn) | Giảm gọi resolve |
 
 ### 1.2. Đánh giá vai trò từng thành phần
@@ -274,6 +274,8 @@ Lưu ý: không có `updated_at`, `uploaded_by`, `deleted_at`, `checksum`. `file
 | Lifecycle | QUEUED, rồi xử lý, rồi READY hoặc FAILED, rồi xóa cùng document |
 
 Trùng lặp dữ liệu với `documents` (`filename`, `course_code`, `chunk_count`, `workspace_id`). Đây là catalog dẫn xuất, nhưng hiện **hai nơi cùng giữ `chunk_count` và trạng thái**, dễ lệch. Đề xuất ở mục 9: `documents` giữ trạng thái người dùng nhìn thấy, `rag_documents` giữ trạng thái index.
+
+**Domain mapping:** `document_versions` hiện thực hóa `DocumentVersion` trong `03_DOMAIN_DESIGN.md`; `document_assets` hiện thực hóa metadata/reference của `DocumentAsset`. Đây là **schema đề xuất**, chưa tồn tại trong database hiện tại và không được tạo bằng cách chạy tài liệu này.
 
 **`document_versions`** — PROPOSED
 
