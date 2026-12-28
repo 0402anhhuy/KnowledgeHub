@@ -1,4 +1,7 @@
-# 02 — ARCHITECTURE DESIGN (P0.2)
+# 02 — ARCHITECTURE DESIGN (P0.2 — companion document)
+
+> **Document:** 02 · **Task:** P0.2 (tài liệu chi tiết đi kèm `01_SYSTEM_OVERVIEW.md`, không phải task P0 độc lập).
+> **Status:** Observed + Proposed. Các sơ đồ mục tiêu không khẳng định toàn bộ adapter đã được triển khai.
 
 **Ngày:** 28/12/2026 · **Dựa trên:** `00_CODEBASE_AUDIT.md`, `01_SYSTEM_OVERVIEW.md`
 **Mục đích:** thiết kế kiến trúc chi tiết (container, giao tiếp, boundary, deployment),
@@ -302,17 +305,17 @@ flowchart LR
     PROV["Provider Management"]
     JOB["Job Management"]
     SK["Skills"]
+    PORT["ToolSource port (owned by Core)"]
   end
   subgraph Ext["EXTENSION (optional)"]
     MCP["MCP Server"]
-    MCPC["MCP Client (tools)"]
+    MCPC["MCP Client adapter"]
     PLG["Plugin Registry (chưa có)"]
     CONN["Connectors (Drive/Notion/YT/Obsidian)"]
   end
-  Ext -->|"REST /api/** + Bearer rhmcp_ (scoped)"| Core
-  Ext -->|"ToolContext / mcp__ prefix"| RAG
-  Core -->|"interface lấy kết quả tool (không import impl)"| Ext
-  Core -.->|"HttpToolProvider (optional)"| MCPC
+  Ext -->|"REST /api/** + scoped MCP PAT"| Core
+  RAG -->|"Agent calls ToolSource"| PORT
+  MCPC -.->|"implements ToolSource"| PORT
 ```
 
 ### 5.2. Hợp đồng tối thiểu Core cung cấp
@@ -321,7 +324,8 @@ flowchart LR
 | ---------------------------------- | ------------------------ | --------------------------------------------------------------------- |
 | **Auth (JWT / MCP PAT)**           | FE, MCP                  | Extension không có JWT user; chỉ PAT scope                            |
 | **`allowedScopes(method, path)`**  | Backend filter           | Extension bị giới hạn method+path; thêm scope mới phải khai báo       |
-| **`ToolContext` / `ToolOutcome`**  | `agent/tools.py`         | Tool ngoài chạy trong sandbox context; kết quả cắt `max_result_chars` |
+| **`ToolSource` port**              | Agent / Core              | Core định nghĩa interface list/call; MCP client chỉ là adapter optional |
+| **`ToolContext` / `ToolOutcome`**  | Tool adapters             | Tool ngoài chạy trong sandbox context; kết quả cắt `max_result_chars` |
 | **`ProviderConfigClient.resolve`** | Rag                      | Extension không giữ key; nhận credential đã resolve                   |
 | **Skill catalog read-only**        | Agent                    | Extension không ghi skills                                            |
 | **Workspace guard**                | `principal.py` + backend | Extension bắt buộc truyền `workspaceId`; `ensure_workspace_allowed`   |
@@ -439,7 +443,7 @@ sequenceDiagram
 
 | Interface trừu tượng         | Mục đích             | Tái dùng hiện có                          |
 | ---------------------------- | -------------------- | ----------------------------------------- |
-| `ToolSource` (list/call)     | nguồn tool cho agent | `McpManager` + `agent/tools.py`           |
+| `ToolSource` (list/call)     | Core-owned port cho agent | `agent/tools.py`; `McpManager` là optional adapter, không phải dependency của Core |
 | `ProviderCredentialResolver` | resolve key          | `ProviderConfigClient`                    |
 | `DocumentParser`             | parse file           | `loaders`/`doc_parsing`                   |
 | `VectorStore` (port)         | index/query          | `stores/base.py` + in_memory/qdrant/faiss |
