@@ -40,13 +40,13 @@ The following assessment is based on the current source files inspected in the r
 
 | Category | Current source evidence | Assessment | P0.7 direction |
 |---|---|---|---|
-| LLM | \`LLMFactory\`, \`ChatModel\`, \`llm_resolver.py\`; mock, OpenAI-compatible providers, Anthropic and Gemini adapters | Present | Standardize chat contract and capability metadata |
-| Embedding | \`EmbeddingFactory\`, \`EmbeddingModel\`; dummy, SentenceTransformers and OpenAI | Present | Standardize batch/query contract and vector-space identity |
-| Reranker | \`RerankerPort\`; none, simple, cross-encoder, Cohere | Present | Preserve ranked-result semantics and explicit fallback |
-| OCR | PDF parser has OCR disabled; scanned PDF raises \`NeedsOCRError\` / \`needs_ocr\` | Not integrated as an OCR provider | Keep OCR as a separate future adapter |
+| LLM | `LLMFactory`, `ChatModel`, `llm_resolver.py`; mock, OpenAI-compatible providers, Anthropic and Gemini adapters | Present | Standardize chat contract and capability metadata |
+| Embedding | `EmbeddingFactory`, `EmbeddingModel`; dummy, SentenceTransformers and OpenAI | Present | Standardize batch/query contract and vector-space identity |
+| Reranker | `RerankerPort`; none, simple, cross-encoder, Cohere | Present | Preserve ranked-result semantics and explicit fallback |
+| OCR | PDF parser has OCR disabled; scanned PDF raises `NeedsOCRError` / `needs_ocr` | Not integrated as an OCR provider | Keep OCR as a separate future adapter |
 | Vision | No dedicated vision provider abstraction identified | Not integrated | Add only when image understanding is a product requirement |
-| Speech | \`TranscriptionSettings\` for local transcription (model/device/compute type/language) | Partial/local capability | Model speech-to-text separately from LLM |
-| Vector Store | \`VectorStorePort\`, factory, in-memory/FAISS/Qdrant adapters | Present | Formalize metadata/filter/consistency capabilities |
+| Speech | `TranscriptionSettings` for local transcription (model/device/compute type/language) | Partial/local capability | Model speech-to-text separately from LLM |
+| Vector Store | `VectorStorePort`, factory, in-memory/FAISS/Qdrant adapters | Present | Formalize metadata/filter/consistency capabilities |
 | Graph Store | No graph database adapter or graph-store port identified | Not integrated | Defer until graph retrieval/use cases are defined |
 
 ### 2.1 Important existing behavior
@@ -54,10 +54,10 @@ The following assessment is based on the current source files inspected in the r
 - LLM resolution currently asks Spring's internal provider-resolution endpoint for project/user configuration, using a TTL cache and failure cooldown. If resolution is unavailable, the caller can fall back to the environment-configured provider.
 - The current resolver is primarily LLM-oriented: the request includes a purpose and optional provider/model, and the parsed result contains provider, model, credential and endpoint metadata.
 - The current LLM factory supports multiple concrete providers, but they do not necessarily expose identical capabilities.
-- Embedding configuration is process-level in \`EmbeddingSettings\`; it is not currently resolved through the same project/user flow as LLM configuration.
+- Embedding configuration is process-level in `EmbeddingSettings`; it is not currently resolved through the same project/user flow as LLM configuration.
 - Reranker configuration is process-level and supports a configured fallback provider.
 - Vector storage is selected from service settings and instantiated by a factory. Qdrant supports server-backed filtering and persistence; FAISS is local/persistent; in-memory is suitable for tests/development.
-- PDF parsing currently extracts a text layer with OCR disabled. A scanned PDF becomes a terminal \`needs_ocr\` state rather than being silently treated as an empty successful document.
+- PDF parsing currently extracts a text layer with OCR disabled. A scanned PDF becomes a terminal `needs_ocr` state rather than being silently treated as an empty successful document.
 - Speech configuration exists for local transcription, but it is not a general-purpose speech provider registry.
 - No Graph Store or dedicated Vision/OCR provider contract should be represented as implemented today.
 
@@ -69,7 +69,7 @@ The following assessment is based on the current source files inspected in the r
 
 Spring Boot owns identity, workspace membership, provider credential records and authorization. The Python RAG Service owns execution of AI/RAG adapters and their runtime contracts.
 
-\`\`\`mermaid
+```mermaid
 flowchart TB
     FE[React Frontend]
     BE[Spring Boot API]
@@ -107,7 +107,7 @@ flowchart TB
     EXEC --> STT
     EXEC --> VEC
     EXEC --> GRAPH
-\`\`\`
+```
 
 ### 3.2 Responsibilities
 
@@ -124,9 +124,9 @@ flowchart TB
 
 ### 3.3 Recommended package boundaries
 
-Suggested organization inside \`rag-service/app\`:
+Suggested organization inside `rag-service/app`:
 
-\`\`\`text
+```text
 app/
   providers/
     contracts/
@@ -157,7 +157,7 @@ app/
     graph/
     retrievers/
     stores/          # migrate incrementally; do not duplicate ports
-\`\`\`
+```
 
 This is a target organization, not a claim that these directories already exist. Existing factories and ports should be wrapped or migrated incrementally; avoid a broad rewrite solely to match folder names.
 
@@ -169,7 +169,7 @@ Use a small common descriptor. Category-specific contracts remain separate.
 
 ### 4.1 Provider identity
 
-\`\`\`python
+```python
 from dataclasses import dataclass
 from typing import Literal
 
@@ -187,7 +187,7 @@ class ProviderDescriptor:
     capabilities: frozenset[str]
     is_local: bool
     supports_health_check: bool
-\`\`\`
+```
 
 A descriptor is safe metadata. It must not contain API keys, bearer tokens, connection passwords or credential-bearing URLs.
 
@@ -195,13 +195,13 @@ A descriptor is safe metadata. It must not contain API keys, bearer tokens, conn
 
 For model-backed categories, record:
 
-- \`provider_id\`
-- \`model_id\`
-- \`model_revision\` when available
-- \`adapter_version\`
-- \`capability_snapshot\`
-- \`configuration_fingerprint\` (non-secret)
-- \`resolved_at\`
+- `provider_id`
+- `model_id`
+- `model_revision` when available
+- `adapter_version`
+- `capability_snapshot`
+- `configuration_fingerprint` (non-secret)
+- `resolved_at`
 
 For embeddings, also record dimension, normalization and distance compatibility. For vector stores, record collection/index identity and schema version.
 
@@ -209,7 +209,7 @@ For embeddings, also record dimension, normalization and distance compatibility.
 
 All adapters should expose consistent operational metadata without forcing every category to return the same business payload:
 
-\`\`\`python
+```python
 @dataclass
 class ProviderExecutionMeta:
     provider_id: str
@@ -218,9 +218,9 @@ class ProviderExecutionMeta:
     latency_ms: int
     attempt: int
     fallback_used: bool
-\`\`\`
+```
 
-The category result remains specific, for example \`ChatResult\`, \`EmbeddingBatch\`, \`RankedDocuments\` or \`VectorSearchPage\`.
+The category result remains specific, for example `ChatResult`, `EmbeddingBatch`, `RankedDocuments` or `VectorSearchPage`.
 
 ---
 
@@ -230,7 +230,7 @@ The category result remains specific, for example \`ChatResult\`, \`EmbeddingBat
 
 ### Interface
 
-\`\`\`python
+```python
 from typing import Protocol, Iterator
 
 class LLMProvider(Protocol):
@@ -239,13 +239,13 @@ class LLMProvider(Protocol):
     def complete(self, request: ChatRequest) -> ChatResult: ...
     def stream(self, request: ChatRequest) -> Iterator[ChatEvent]: ...
     def health_check(self) -> ProviderHealth: ...
-\`\`\`
+```
 
 Do not force tool calling or structured output into a plain text completion signature. Represent them as typed request options and validate them against capabilities before execution.
 
 ### Input schema
 
-\`\`\`json
+```json
 {
   "model": "provider-model-id",
   "messages": [
@@ -266,13 +266,13 @@ Do not force tool calling or structured output into a plain text completion sign
     "request_id": "opaque-id"
   }
 }
-\`\`\`
+```
 
-Supported response formats should be explicit, for example \`text\`, \`json_object\` or a provider-supported JSON schema. Do not claim schema-constrained output if the adapter only parses JSON after generation.
+Supported response formats should be explicit, for example `text`, `json_object` or a provider-supported JSON schema. Do not claim schema-constrained output if the adapter only parses JSON after generation.
 
 ### Output schema
 
-\`\`\`json
+```json
 {
   "content": "Generated answer",
   "finish_reason": "stop",
@@ -287,9 +287,9 @@ Supported response formats should be explicit, for example \`text\`, \`json_obje
     "model_id": "model-id"
   }
 }
-\`\`\`
+```
 
-Streaming emits typed events: \`text_delta\`, \`tool_call_delta\`, \`usage\`, \`completed\`, and \`error\`. A stream must not report successful completion if it terminates before the final event.
+Streaming emits typed events: `text_delta`, `tool_call_delta`, `usage`, `completed`, and `error`. A stream must not report successful completion if it terminates before the final event.
 
 ### Configuration
 
@@ -301,24 +301,24 @@ Streaming emits typed events: \`text_delta\`, \`tool_call_delta\`, \`usage\`, \`
 
 ### Capabilities
 
-\`chat.completion\`, \`chat.streaming\`, \`tools.function_calling\`, \`response.json_object\`, \`response.json_schema\`, \`vision.input\`, \`context.long\`, \`usage.reporting\`.
+`chat.completion`, `chat.streaming`, `tools.function_calling`, `response.json_object`, `response.json_schema`, `vision.input`, `context.long`, `usage.reporting`.
 
 ### Error, timeout, retry and health
 
 - Normalize authentication, rate limit, timeout, context overflow, unavailable and malformed response errors.
 - Default request timeout: 60 seconds (aligns with current LLM settings); streaming has a separate total/idle timeout policy.
-- Retry only transient transport errors, 429 and selected 5xx responses; honor \`Retry-After\`.
+- Retry only transient transport errors, 429 and selected 5xx responses; honor `Retry-After`.
 - Do not retry authentication, invalid request, context overflow or unsupported capability.
 - Retry only before any user-visible stream output, unless the stream protocol supports a safe restart.
 - Health check should be a lightweight provider/model availability check where supported. Do not generate billable text just to probe health on every request.
 
-**Current alignment:** the existing \`ChatModel\` already separates \`complete\` and \`stream\`, and \`LLMFactory\` creates vendor adapters. P0.7 should add capability descriptors and a stable typed request/result around this behavior rather than replacing the implementations.
+**Current alignment:** the existing `ChatModel` already separates `complete` and `stream`, and `LLMFactory` creates vendor adapters. P0.7 should add capability descriptors and a stable typed request/result around this behavior rather than replacing the implementations.
 
 ## 5.2 Embedding Provider
 
 ### Interface
 
-\`\`\`python
+```python
 from typing import Protocol, Sequence
 
 class EmbeddingProvider(Protocol):
@@ -327,13 +327,13 @@ class EmbeddingProvider(Protocol):
     def embed_query(self, text: str) -> EmbeddingVector: ...
     def embed_documents(self, texts: Sequence[str]) -> EmbeddingBatch: ...
     def health_check(self) -> ProviderHealth: ...
-\`\`\`
+```
 
 Query and document embedding are distinct operations because some models use different query/document instructions or prefixes.
 
 ### Input schema
 
-\`\`\`json
+```json
 {
   "model": "text-embedding-3-small",
   "input": ["first chunk", "second chunk"],
@@ -341,11 +341,11 @@ Query and document embedding are distinct operations because some models use dif
   "dimensions": 1536,
   "normalize": true
 }
-\`\`\`
+```
 
 ### Output schema
 
-\`\`\`json
+```json
 {
   "model": "text-embedding-3-small",
   "dimension": 1536,
@@ -355,9 +355,9 @@ Query and document embedding are distinct operations because some models use dif
   ],
   "usage": {"input_tokens": 80}
 }
-\`\`\`
+```
 
-The example vector values are abbreviated; real vectors must contain exactly \`dimension\` numeric values.
+The example vector values are abbreviated; real vectors must contain exactly `dimension` numeric values.
 
 ### Configuration
 
@@ -365,7 +365,7 @@ Provider/model, credential reference, endpoint, dimension, normalization, query/
 
 ### Capabilities
 
-\`embedding.query\`, \`embedding.document\`, \`embedding.batch\`, \`embedding.dimensions_configurable\`, \`embedding.multilingual\`, \`embedding.local\`, \`embedding.normalized_output\`.
+`embedding.query`, `embedding.document`, `embedding.batch`, `embedding.dimensions_configurable`, `embedding.multilingual`, `embedding.local`, `embedding.normalized_output`.
 
 ### Error, timeout, retry and health
 
@@ -392,17 +392,17 @@ Do not mix vectors from different embedding spaces in one collection unless the 
 
 ### Interface
 
-\`\`\`python
+```python
 class RerankerProvider(Protocol):
     descriptor: ProviderDescriptor
 
     def rerank(self, request: RerankRequest) -> RerankResult: ...
     def health_check(self) -> ProviderHealth: ...
-\`\`\`
+```
 
 ### Input schema
 
-\`\`\`json
+```json
 {
   "model": "rerank-multilingual-v3.0",
   "query": "question to answer",
@@ -411,28 +411,28 @@ class RerankerProvider(Protocol):
   ],
   "top_n": 10
 }
-\`\`\`
+```
 
 ### Output schema
 
-\`\`\`json
+```json
 {
   "results": [
     {"id": "chunk-1", "relevance_score": 0.94, "rank": 1}
   ]
 }
-\`\`\`
+```
 
 The adapter returns IDs and scores; the retrieval layer joins them to the original chunk objects. This avoids trusting provider-returned document text or metadata.
 
 ### Configuration and capabilities
 
-Model, API key reference, endpoint, timeout, maximum candidate count, supported languages and local/remote execution. Capabilities: \`rerank.query_document\`, \`rerank.multilingual\`, \`rerank.batch\`, \`rerank.local\`.
+Model, API key reference, endpoint, timeout, maximum candidate count, supported languages and local/remote execution. Capabilities: `rerank.query_document`, `rerank.multilingual`, `rerank.batch`, `rerank.local`.
 
 ### Error, timeout, retry and health
 
 - Default timeout: 20 seconds, matching current reranker settings.
-- Retry bounded transient failures and 429 only; honor \`Retry-After\`.
+- Retry bounded transient failures and 429 only; honor `Retry-After`.
 - Do not retry invalid candidate IDs, malformed ranking or unsupported input.
 - If reranking fails, a configured safe fallback may preserve the original retrieval order or use the current simple lexical reranker.
 - Emit a metric whenever reranking is skipped or fallback is used.
@@ -443,17 +443,17 @@ Model, API key reference, endpoint, timeout, maximum candidate count, supported 
 
 ### Current state
 
-The current PDF parser disables OCR. A scanned PDF is marked \`needs_ocr\`; this is an intentional terminal ingestion state, not a provider failure. No OCR adapter is currently identified.
+The current PDF parser disables OCR. A scanned PDF is marked `needs_ocr`; this is an intentional terminal ingestion state, not a provider failure. No OCR adapter is currently identified.
 
 ### Proposed interface
 
-\`\`\`python
+```python
 class OCRProvider(Protocol):
     descriptor: ProviderDescriptor
 
     def extract(self, request: OCRRequest) -> OCRResult: ...
     def health_check(self) -> ProviderHealth: ...
-\`\`\`
+```
 
 ### Input schema
 
@@ -471,7 +471,7 @@ class OCRProvider(Protocol):
 
 ### Capabilities
 
-\`ocr.pdf\`, \`ocr.image\`, \`ocr.multilingual\`, \`ocr.layout\`, \`ocr.tables\`, \`ocr.handwriting\`.
+`ocr.pdf`, `ocr.image`, `ocr.multilingual`, `ocr.layout`, `ocr.tables`, `ocr.handwriting`.
 
 ### Configuration, errors and policy
 
@@ -479,7 +479,7 @@ class OCRProvider(Protocol):
 - OCR is expensive and may process sensitive documents: it must be an explicit ingestion stage with workspace authorization, retention policy and audit metadata.
 - Timeout is job-level (initial target: 5 minutes per document, configurable by file/page size), not a synchronous chat timeout.
 - Retry transient provider outages only. Do not retry corrupt/unsupported files indefinitely.
-- A failed OCR job should expose a typed status such as \`ocr_unavailable\` or \`ocr_failed\`; it must not mark the document indexed.
+- A failed OCR job should expose a typed status such as `ocr_unavailable` or `ocr_failed`; it must not mark the document indexed.
 - Health check should avoid uploading user documents.
 
 ## 5.5 Vision Provider
@@ -488,13 +488,13 @@ Vision is a separate modality contract, even when a multimodal LLM can accept im
 
 ### Proposed interface
 
-\`\`\`python
+```python
 class VisionProvider(Protocol):
     descriptor: ProviderDescriptor
 
     def analyze(self, request: VisionRequest) -> VisionResult: ...
     def health_check(self) -> ProviderHealth: ...
-\`\`\`
+```
 
 ### Input schema
 
@@ -512,7 +512,7 @@ class VisionProvider(Protocol):
 
 ### Capabilities
 
-\`vision.image_understanding\`, \`vision.ocr_assist\`, \`vision.multiple_images\`, \`vision.video_frames\`, \`vision.structured_output\`.
+`vision.image_understanding`, `vision.ocr_assist`, `vision.multiple_images`, `vision.video_frames`, `vision.structured_output`.
 
 ### Policy
 
@@ -526,13 +526,13 @@ The service has local transcription settings (model, device, compute type and op
 
 ### Proposed interface
 
-\`\`\`python
+```python
 class SpeechToTextProvider(Protocol):
     descriptor: ProviderDescriptor
 
     def transcribe(self, request: TranscriptionRequest) -> TranscriptionResult: ...
     def health_check(self) -> ProviderHealth: ...
-\`\`\`
+```
 
 ### Input and output
 
@@ -542,7 +542,7 @@ Output: transcript segments with start/end times, text and optional speaker labe
 
 ### Capabilities
 
-\`speech.transcription\`, \`speech.timestamps\`, \`speech.diarization\`, \`speech.multilingual\`, \`speech.streaming\`.
+`speech.transcription`, `speech.timestamps`, `speech.diarization`, `speech.multilingual`, `speech.streaming`.
 
 ### Policy
 
@@ -559,7 +559,7 @@ Vector Store is a persistence/search port, not a generative model. Its interface
 
 ### Interface
 
-\`\`\`python
+```python
 class VectorStoreProvider(Protocol):
     descriptor: ProviderDescriptor
 
@@ -569,7 +569,7 @@ class VectorStoreProvider(Protocol):
     def delete_by_document(self, document_id: str) -> int: ...
     def health_check(self) -> ProviderHealth: ...
     def close(self) -> None: ...
-\`\`\`
+```
 
 ### Input and output
 
@@ -577,7 +577,7 @@ Upsert input: stable record ID, vector, text/content reference and metadata. Sea
 
 ### Capabilities
 
-\`vector.upsert\`, \`vector.batch_upsert\`, \`vector.search\`, \`vector.metadata_filter\`, \`vector.delete\`, \`vector.delete_by_document\`, \`vector.persistence\`, \`vector.named_vectors\`.
+`vector.upsert`, `vector.batch_upsert`, `vector.search`, `vector.metadata_filter`, `vector.delete`, `vector.delete_by_document`, `vector.persistence`, `vector.named_vectors`.
 
 ### Configuration
 
@@ -592,7 +592,7 @@ Backend, endpoint/path, collection, API key reference, vector dimension, distanc
 - Health check should verify connectivity and collection schema, not run an expensive full scan.
 - Metadata filters that enforce workspace/document isolation are mandatory. An adapter that cannot enforce required isolation must not be eligible for production use.
 
-**Current alignment:** in-memory, FAISS and Qdrant implementations exist. Keep the current \`VectorStorePort\` as the source of truth and evolve it only for missing capabilities; do not create a parallel port with duplicate semantics.
+**Current alignment:** in-memory, FAISS and Qdrant implementations exist. Keep the current `VectorStorePort` as the source of truth and evolve it only for missing capabilities; do not create a parallel port with duplicate semantics.
 
 ## 5.8 Graph Store Provider
 
@@ -602,7 +602,7 @@ No graph database adapter or graph-store port is identified in the inspected sou
 
 ### Proposed interface
 
-\`\`\`python
+```python
 class GraphStoreProvider(Protocol):
     descriptor: ProviderDescriptor
 
@@ -611,7 +611,7 @@ class GraphStoreProvider(Protocol):
     def query(self, request: GraphQueryRequest) -> GraphQueryResult: ...
     def delete_by_document(self, document_id: str) -> int: ...
     def health_check(self) -> ProviderHealth: ...
-\`\`\`
+```
 
 ### Input and output
 
@@ -619,7 +619,7 @@ Node: stable ID, type, properties and source document reference. Edge: source ID
 
 ### Capabilities and policy
 
-Capabilities: \`graph.nodes\`, \`graph.edges\`, \`graph.traversal\`, \`graph.full_text\`, \`graph.vector_hybrid\`.
+Capabilities: `graph.nodes`, `graph.edges`, `graph.traversal`, `graph.full_text`, `graph.vector_hybrid`.
 
 - Do not expose arbitrary Cypher/Gremlin from the frontend.
 - Query templates must be allowlisted and parameterized.
@@ -635,21 +635,21 @@ Provider adapters translate vendor-specific exceptions into a stable internal ta
 
 | Internal kind | Meaning | Retry? | Typical public mapping |
 |---|---|---:|---|
-| \`auth\` | Invalid/expired credential or permission denied | No | 502/503 generic provider failure; alert operators |
-| \`rate_limit\` | Provider quota/rate limit | Conditional | 429 with safe Retry-After |
-| \`timeout\` | Provider did not respond within deadline | Conditional | 504 |
-| \`unavailable\` | Network or provider 5xx outage | Conditional | 502/503 |
-| \`invalid_request\` | Invalid input or unsupported option | No | 400/422 |
-| \`context_overflow\` | Model context/input limit exceeded | No blind retry | 422 or task-specific validation error |
-| \`bad_response\` | Malformed or incomplete provider response | Usually no | 502 |
-| \`capability_mismatch\` | Provider lacks a required capability | No | 422/configuration error |
-| \`configuration_error\` | Missing/invalid provider configuration | No | 503/configuration error |
-| \`data_incompatible\` | Embedding dimension/schema mismatch | No | 409/422 |
-| \`cancelled\` | Caller/job cancelled | No | Preserve cancellation state |
+| `auth` | Invalid/expired credential or permission denied | No | 502/503 generic provider failure; alert operators |
+| `rate_limit` | Provider quota/rate limit | Conditional | 429 with safe Retry-After |
+| `timeout` | Provider did not respond within deadline | Conditional | 504 |
+| `unavailable` | Network or provider 5xx outage | Conditional | 502/503 |
+| `invalid_request` | Invalid input or unsupported option | No | 400/422 |
+| `context_overflow` | Model context/input limit exceeded | No blind retry | 422 or task-specific validation error |
+| `bad_response` | Malformed or incomplete provider response | Usually no | 502 |
+| `capability_mismatch` | Provider lacks a required capability | No | 422/configuration error |
+| `configuration_error` | Missing/invalid provider configuration | No | 503/configuration error |
+| `data_incompatible` | Embedding dimension/schema mismatch | No | 409/422 |
+| `cancelled` | Caller/job cancelled | No | Preserve cancellation state |
 
 Suggested internal shape:
 
-\`\`\`python
+```python
 @dataclass
 class ProviderFailure(Exception):
     kind: str
@@ -658,9 +658,9 @@ class ProviderFailure(Exception):
     retry_after_seconds: float | None
     safe_message: str
     correlation_id: str
-\`\`\`
+```
 
-The existing \`ProviderError\` already covers rate limit, auth, timeout, context overflow, unavailable and bad response. Extend it carefully; keep backward compatibility for current API error mapping.
+The existing `ProviderError` already covers rate limit, auth, timeout, context overflow, unavailable and bad response. Extend it carefully; keep backward compatibility for current API error mapping.
 
 ---
 
@@ -672,7 +672,7 @@ Registry is an in-process catalogue of adapters installed and enabled in the RAG
 
 Required operations:
 
-- **Register:** register an adapter under a unique \`(category, provider_id)\`.
+- **Register:** register an adapter under a unique `(category, provider_id)`.
 - **Discover:** list installed descriptors and models without exposing credentials.
 - **Resolve:** instantiate or retrieve an adapter using a validated effective configuration.
 - **Validate configuration:** validate required fields, model support, endpoint and capability compatibility before execution.
@@ -682,18 +682,18 @@ Required operations:
 
 ### 7.2 Registry contract
 
-\`\`\`python
+```python
 class ProviderRegistry(Protocol):
     def register(self, descriptor: ProviderDescriptor, factory: ProviderFactory) -> None: ...
     def discover(self, category: str | None = None) -> list[ProviderDescriptor]: ...
     def resolve(self, category: str, provider_id: str, config: ProviderConfig) -> object: ...
     def validate(self, category: str, provider_id: str, config: ProviderConfig) -> ValidationResult: ...
     def supports(self, category: str, provider_id: str, required: set[str]) -> bool: ...
-\`\`\`
+```
 
 ### 7.3 Registration rules
 
-1. Duplicate \`(category, provider_id)\` registrations fail startup unless an explicit override is used in tests.
+1. Duplicate `(category, provider_id)` registrations fail startup unless an explicit override is used in tests.
 2. Provider IDs and model IDs are normalized and allowlisted.
 3. Optional dependencies are checked at registration/initialization time; missing dependencies make the adapter unavailable with a clear reason.
 4. Registry discovery returns safe metadata only.
@@ -703,7 +703,7 @@ class ProviderRegistry(Protocol):
 
 ### 7.4 Resolve flow
 
-\`\`\`mermaid
+```mermaid
 sequenceDiagram
     participant Task as RAG Task
     participant Resolver as Config Resolver
@@ -724,7 +724,7 @@ sequenceDiagram
       Registry-->>Resolver: typed configuration/capability error
       Resolver-->>Task: fail or use explicitly permitted fallback
     end
-\`\`\`
+```
 
 ---
 
@@ -735,7 +735,7 @@ sequenceDiagram
 Use the following conceptual scopes:
 
 1. **Request override** — optional, short-lived and restricted to non-sensitive choices; never carries credentials.
-2. **Task-specific configuration** — configuration for a named task such as \`chat\`, \`query_rewrite\`, \`document_embedding\` or \`rerank\`.
+2. **Task-specific configuration** — configuration for a named task such as `chat`, `query_rewrite`, `document_embedding` or `rerank`.
 3. **Workspace default** — workspace owner/admin selected default, subject to policy and available credentials.
 4. **System default** — operator-controlled fallback for the deployment.
 5. **Built-in safe default** — local/mock implementation for tests or explicitly allowed development behavior only.
@@ -746,22 +746,22 @@ A user-level credential may be an authorized credential source for a workspace t
 
 Provider/model selection precedence, highest to lowest:
 
-\`\`\`text
+```text
 Authorized Request Override
   > Task-specific Workspace Configuration
   > Workspace Default
   > System Task Default
   > Built-in Safe Default (development/test only)
-\`\`\`
+```
 
 Credential resolution is a separate operation:
 
-\`\`\`text
+```text
 Authorized workspace/project credential
   > Authorized user credential (only if workspace policy permits)
   > System-managed credential (only if policy permits)
   > No credential -> configuration error
-\`\`\`
+```
 
 The selected provider/model and the credential source must be resolved together by the trusted backend. A request override can select only from providers/models already allowed by policy; it cannot select a credential or endpoint arbitrarily.
 
@@ -778,9 +778,9 @@ The selected provider/model and the credential source must be resolved together 
 
 For service settings, the current Pydantic source order is:
 
-\`\`\`text
+```text
 Constructor/init values > Environment variables > dotenv > YAML > file secrets
-\`\`\`
+```
 
 Do not confuse this process-configuration precedence with workspace/task provider selection precedence.
 
@@ -838,14 +838,14 @@ Do not introduce automatic price/latency optimization across all providers in P0
 
 Only after collecting reliable telemetry, eligible candidates may be ranked using hard constraints first, then a weighted score:
 
-\`\`\`text
+```text
 eligible(provider) =
     enabled
     AND authorized
     AND supports(required_capabilities)
     AND compatible(data_constraints)
     AND within_deadline
-\`\`\`
+```
 
 A future score may consider normalized latency, cost and availability. Security, workspace policy, data residency, model compatibility and capability requirements are hard constraints and must never be traded for a lower cost.
 
@@ -858,7 +858,7 @@ A future score may consider normalized latency, cost and availability. Security,
 | Document grading | LLM | Same LLM or a cheaper task-specific model if explicitly configured |
 | Document/query vectorization | Embedding | One compatible embedding space per index |
 | Candidate reranking | Reranker | Configured reranker; simple/no-op fallback |
-| Scanned PDF extraction | OCR | No provider currently; keep \`needs_ocr\` until an OCR adapter is enabled |
+| Scanned PDF extraction | OCR | No provider currently; keep `needs_ocr` until an OCR adapter is enabled |
 | Image understanding | Vision | Not routed until a vision use case/provider is enabled |
 | Audio transcription | Speech | Current local transcription adapter |
 | Similarity search | Vector Store | Configured store with mandatory metadata filters |
@@ -875,7 +875,7 @@ Fallback must preserve task semantics and data safety.
 | LLM | Permitted system model with compatible capabilities; otherwise return provider error | Switch to an unapproved credential/provider or silently change data region |
 | Embedding | Compatible model in the exact same embedding space; otherwise stop indexing/querying | Change model/dimension while reusing old vectors |
 | Reranker | Simple lexical reranker or original retrieval order | Return fabricated relevance scores |
-| OCR | Mark job as \`needs_ocr\` / \`ocr_unavailable\` | Mark scanned document as successfully indexed with empty text |
+| OCR | Mark job as `needs_ocr` / `ocr_unavailable` | Mark scanned document as successfully indexed with empty text |
 | Vision | Return unsupported/not configured | Pretend a text-only model inspected an image |
 | Speech | Keep job pending/failed with clear status; optionally configured alternate STT | Send audio to an unrelated model without policy/consent |
 | Vector Store | Read-only fallback only if it contains the same consistent index and filters | Fall back to an empty/local store and report no results as authoritative |
@@ -897,7 +897,7 @@ The existing provider-config client already has a simple failure cooldown for ba
 ### 10.2 Retry policy
 
 - Exponential backoff with jitter and a maximum delay.
-- Honor provider \`Retry-After\`.
+- Honor provider `Retry-After`.
 - Enforce one total task deadline; nested retries must not exceed it.
 - Avoid retry multiplication across frontend, Spring, RAG service and adapter layers.
 - Do not retry non-idempotent tool actions or side effects unless the operation has an idempotency key and the provider guarantees safe replay.
@@ -930,11 +930,11 @@ At registration and resolution time, compare required capabilities with declared
 
 Use a small common state model:
 
-- \`healthy\`: last lightweight check succeeded.
-- \`degraded\`: available but latency/error rate is elevated.
-- \`unavailable\`: provider cannot currently serve requests.
-- \`misconfigured\`: missing/invalid credentials or unsupported model.
-- \`unknown\`: no health information is available.
+- `healthy`: last lightweight check succeeded.
+- `degraded`: available but latency/error rate is elevated.
+- `unavailable`: provider cannot currently serve requests.
+- `misconfigured`: missing/invalid credentials or unsupported model.
+- `unknown`: no health information is available.
 
 Health status is advisory. A healthy probe does not guarantee the next request succeeds.
 
@@ -1043,7 +1043,7 @@ Implement OCR, Vision or Graph Store only when a concrete feature requires them.
 - [ ] Request overrides cannot inject credentials or arbitrary endpoints.
 - [ ] Configuration precedence is deterministic and tested.
 - [ ] Embedding dimension/model incompatibility blocks indexing or querying.
-- [ ] Retry respects deadlines, retryability and \`Retry-After\`.
+- [ ] Retry respects deadlines, retryability and `Retry-After`.
 - [ ] Reranker fallback is observable.
 - [ ] OCR/Vision/Graph are clearly represented as not yet integrated.
 - [ ] Provider logs and metrics contain no secrets or document content.
@@ -1057,10 +1057,10 @@ For the current KnowledgeHub stage, adopt a **category-specific provider abstrac
 
 Keep the current implementations and factories as adapters during migration:
 
-- \`LLMFactory\` / \`ChatModel\` → LLM adapter contract.
-- \`EmbeddingFactory\` / \`EmbeddingModel\` → Embedding adapter contract.
-- \`RerankerPort\` / \`create_reranker\` → Reranker adapter contract.
-- \`VectorStorePort\` / \`create_vector_store\` → Vector Store adapter contract.
+- `LLMFactory` / `ChatModel` → LLM adapter contract.
+- `EmbeddingFactory` / `EmbeddingModel` → Embedding adapter contract.
+- `RerankerPort` / `create_reranker` → Reranker adapter contract.
+- `VectorStorePort` / `create_vector_store` → Vector Store adapter contract.
 - local transcription settings → Speech-to-Text adapter when the current transcription implementation is wrapped.
 - OCR, Vision and Graph Store → deferred contracts, not active providers.
 
