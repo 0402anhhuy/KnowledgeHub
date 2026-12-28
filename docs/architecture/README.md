@@ -1,0 +1,57 @@
+# KnowledgeHub — Architecture Documentation
+
+> **Purpose:** canonical entry point for the repository architecture and Phase 0 design set.
+> **Baseline:** source audit dated 2026-12-28. Documents distinguish **Observed** (verified in repository source/configuration) from **Proposed/Target** (design recommendation, not yet implemented).
+> **Important:** numeric filename prefixes are document order, not always Phase 0 task IDs.
+
+## Reading order and ownership
+
+| Document | Phase 0 task | Scope | Status / interpretation |
+|---|---:|---|---|
+| [00 — Codebase Audit](00_CODEBASE_AUDIT.md) | P0.1 | Repository inventory, technology, implementation and gaps | **Observed** — source/configuration audit; no build/test claim |
+| [01 — System Overview](01_SYSTEM_OVERVIEW.md) | P0.2 | C4 context/container view, system boundaries and flows | **Observed + Proposed** |
+| [02 — Architecture Design](02_ARCHITECTURE_DESIGN.md) | P0.2 (companion to 01) | Components, communication, Core/Extension boundary and deployment | **Observed + Proposed** — detailed companion, not a separate task |
+| [03 — Domain Design](03_DOMAIN_DESIGN.md) | P0.3 | Domains, aggregates, module boundaries, dependencies and ownership | **Proposed**, grounded in inspected source |
+| [04 — Database Design](04_DATABASE_DESIGN.md) | P0.4 | Existing schema, storage and proposed data model | **Observed + Proposed** — proposed schema is not a migration |
+| [05 — API Contract](05_API_CONTRACT.md) | P0.5 | Observed routes and target public/internal API contracts | **Observed + Target** — target contract is not proof of implementation |
+| [09 — Security and Permission](09_SECURITY_AND_PERMISSION.md) | P0.6 | Authentication, authorization, workspace isolation and service security | **Observed + Required controls** |
+| [07 — Provider Abstraction](07_PROVIDER_ABSTRACTION.md) | P0.7 | Provider ports/adapters, capabilities, credential resolution and fallback | **Observed + Proposed** |
+| [08 — Job Processing](08_JOB_PROCESSING.md) | P0.8 | Durable job lifecycle, queue/worker, retry, lease and idempotency | **Observed + Target** |
+| [10 — Observability and Error Handling](10_OBSERVABILITY_AND_ERROR_HANDLING.md) | P0.9 | Logging, request correlation, tracing, metrics and error taxonomy | **Observed + Target** |
+| [11 — Phase 0 Architecture Review](11_PHASE_0_ARCHITECTURE_REVIEW.md) | P0.10 | Cross-document consistency, blockers and readiness decision | **Review** — NOT READY until exit criteria have evidence |
+
+## How to interpret status
+
+- **Observed** means the referenced source/configuration was inspected. It does not mean runtime behavior was load-tested or security-tested.
+- **Proposed / Target** means an architectural recommendation or future contract. Do not describe it as implemented until code, tests and deployment evidence exist.
+- **UNKNOWN / Needs verification** means repository evidence was insufficient to make a reliable claim.
+- A proposed database table, API endpoint, state, provider or infrastructure component is not automatically part of the current runtime.
+
+## Cross-document ownership baseline
+
+| Concern | Current / target owner |
+|---|---|
+| User, workspace membership, authorization, canonical document metadata and job state | Spring Boot / PostgreSQL |
+| Original uploaded binary | Spring-owned document storage is the target source of truth; current RAG upload path is processing staging until storage is unified |
+| Parsing, normalization, chunking, embedding, retrieval and model execution | Python RAG Service |
+| Chunk catalog metadata | Backend catalog; vector/BM25 indexes are derived and rebuildable |
+| Tool integration transport | Optional MCP adapter; core agent depends on a Core-owned `ToolSource` port, not MCP implementation |
+| Public API authorization | Spring Boot |
+| Provider credentials | Backend-owned records and policy; Python receives only resolved, task-scoped configuration |
+
+## Decisions intentionally left open
+
+1. Whether Academy `Project` is a legacy one-to-one alias for `Workspace`, a distinct aggregate, or a presentation view. Current schema/source does not prove a 1:1 relationship; do not infer one from the legacy README.
+2. The canonical document lifecycle and mapping to legacy `Document` and `RagDocument` statuses.
+3. Production object-storage provider and migration from local staging paths to immutable shared object references.
+4. Atomic job claims, lease fencing, delayed retry and idempotent side effects.
+5. Production secrets, service authentication, observability backend, retention and alert routing.
+
+## Recommended implementation sequence
+
+1. Resolve domain and storage decisions before finalizing the Document/DocumentVersion schema.
+2. Freeze separate document and job state machines and API wire enums.
+3. Implement fail-closed service authentication and resource-derived workspace authorization.
+4. Implement durable shared source references, atomic job claims, leases and idempotency.
+5. Add contract, cross-workspace isolation, concurrency, storage cross-container and recovery tests.
+6. Update [the Phase 0 review](11_PHASE_0_ARCHITECTURE_REVIEW.md) with evidence before declaring Phase 0 or Phase 1 foundation ready.
