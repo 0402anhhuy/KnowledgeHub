@@ -31,7 +31,7 @@ The repository contains useful design work for API contracts, provider abstracti
 
 However, the review found several blockers to a defensible Phase 1 start:
 
-1. **P0.1–P0.4 documents could not be found at the requested paths** `docs/architecture/00_CODEBASE_AUDIT.md` through `04_DATABASE_DESIGN.md`. Their contents therefore cannot be cross-reviewed. This is an evidence gap, not proof that no such documents exist elsewhere.
+1. **P0.1–P0.4 documents are present at the requested paths.** The first review incorrectly treated transient fetch failures as missing files. The second pass confirms all four files exist; the remaining issue is their internal consistency, task numbering, and alignment with README/source.
 2. **The canonical Document Domain and normalized document boundary are not frozen.** The design distributes ownership across Spring's `Document` catalog, a RAG-side document catalog, parser output, chunks, and vector records, without one versioned integration schema governing the handoff.
 3. **Storage ownership is not safe for independent workers yet.** The compose file mounts different named volumes into Spring and RAG Service. The job contract persists `sourcePath`; the worker reads that path locally. A durable database row does not make a local filesystem path available to another container or replica.
 4. **The current job reservation is not proven atomic.** The service selects the oldest QUEUED row and saves it RUNNING in a transaction, but the inspected repository query has no pessimistic lock or compare-and-set update. A transaction alone does not prevent two workers from selecting the same row under ordinary READ COMMITTED isolation.
@@ -54,15 +54,7 @@ These are good design foundations. They do not cancel the blockers above.
 
 ### 1.3 Review boundary
 
-The requested paths for P0.1–P0.4 returned GitHub 404 on branch `main`:
-
-- `docs/architecture/00_CODEBASE_AUDIT.md`
-- `docs/architecture/01_SYSTEM_OVERVIEW.md`
-- `docs/architecture/02_ARCHITECTURE_DESIGN.md`
-- `docs/architecture/03_DOMAIN_DESIGN.md`
-- `docs/architecture/04_DATABASE_DESIGN.md`
-
-P0.5 and P0.7–P0.9 were available and reviewed. The review therefore does **not** claim that all ten requested documents were read. The missing documents are recorded as a documentation/review blocker and must be restored, linked, or explicitly marked superseded.
+Second-pass verification on branch `main` fetched all of the following successfully: `00_CODEBASE_AUDIT.md`, `01_SYSTEM_OVERVIEW.md`, `02_ARCHITECTURE_DESIGN.md`, `03_DOMAIN_DESIGN.md`, `04_DATABASE_DESIGN.md`, `05_API_CONTRACT.md`, `07_PROVIDER_ABSTRACTION.md`, `08_JOB_PROCESSING.md`, `09_SECURITY_AND_PERMISSION.md`, `10_OBSERVABILITY_AND_ERROR_HANDLING.md`, and this review file. The first-pass 404 observations for P0.1–P0.4 were incorrect and are withdrawn. A complete Git clone could not be performed in the execution environment because GitHub DNS/network access was unavailable; this review used the GitHub file-fetch interface for the listed paths.
 
 ---
 
@@ -70,11 +62,11 @@ P0.5 and P0.7–P0.9 were available and reviewed. The review therefore does **no
 
 | Document | Availability on `main` at requested path | Review status | Main finding |
 |---|---|---|---|
-| 00_CODEBASE_AUDIT.md | Not found (404) | GAP | Cannot validate audit scope, source inventory, or baseline assumptions. |
-| 01_SYSTEM_OVERVIEW.md | Not found (404) | GAP | Cannot verify system context, actors, runtime boundaries, or top-level flows. |
-| 02_ARCHITECTURE_DESIGN.md | Not found (404) | GAP | Cannot compare deployment, component, and dependency architecture against later contracts. |
-| 03_DOMAIN_DESIGN.md | Not found (404) | GAP | Cannot verify aggregate boundaries, domain ownership, invariants, or lifecycle definitions. |
-| 04_DATABASE_DESIGN.md | Not found (404) | GAP | Cannot verify canonical schema, keys, relations, indexes, constraints, and data ownership. |
+| 00_CODEBASE_AUDIT.md | Available | Reviewed | Strong source inventory, but root README is an older RAG Chatbox snapshot and does not describe the expanded repo state. |
+| 01_SYSTEM_OVERVIEW.md | Available | Reviewed | Good C4 overview; upload storage ownership is explicitly unresolved and some flows need alignment with P0.4/P0.8. |
+| 02_ARCHITECTURE_DESIGN.md | Available | Reviewed | Useful component and sequence diagrams; duplicate P0.2 task label and ambiguous Core↔Extension dependency direction. |
+| 03_DOMAIN_DESIGN.md | Available | Reviewed | Broad domain map; backend dependency diagram contains a cycle despite text claiming no cycles. |
+| 04_DATABASE_DESIGN.md | Available | Reviewed | Good existing/proposed/future separation; storage/job queue ownership wording and legacy FK gaps need reconciliation with domain/source. |
 | 05_API_CONTRACT.md | Available | Reviewed | Strong observed/target separation, but document/job status and upload/storage contracts need reconciliation. |
 | 07_PROVIDER_ABSTRACTION.md | Available | Reviewed | Good provider-port direction; current implementation is only partially abstracted and the normalized document boundary is not defined here. |
 | 08_JOB_PROCESSING.md | Available | Reviewed | Good at-least-once/recovery model; shared storage, atomic claim, and generic job contract remain unresolved. |
@@ -108,22 +100,40 @@ This may be intentional, but the distinction between **document index** and **ta
 
 ---
 
+
+
+### 2.3 Additional cross-document conflicts found in the second pass
+
+| ID | Documents | Finding | Required correction |
+|---|---|---|---|
+| DOC-01 | `00_CODEBASE_AUDIT.md` ↔ root `README.md` | README describes the older minimal RAG Chatbox while the audit describes the expanded RAG_HUB source tree. | Update README or explicitly label it as a historical distribution snapshot. |
+| DOC-02 | `01_SYSTEM_OVERVIEW.md` ↔ `04_DATABASE_DESIGN.md` ↔ `03_DOMAIN_DESIGN.md` | 01 says original uploads exist in both Backend and RAG upload directories; 03/04 assign original binary ownership to Backend and derived artifacts to RAG. | Document one authoritative original object and clarify whether RAG's local upload copy is transient staging, a duplicate, or legacy behavior. |
+| DOC-03 | `04_DATABASE_DESIGN.md` ↔ `08_JOB_PROCESSING.md` | 04 calls `DurableIngestQueue` the RAG Service queue, while 08 correctly describes it as a Python facade over Spring-owned durable job state. | Rename the concept in 04 to worker-side queue client/adapter; Spring remains job-state owner. |
+| DOC-04 | `03_DOMAIN_DESIGN.md` ↔ `04_DATABASE_DESIGN.md` | 03 does not model `DocumentVersion` as a first-class domain concept, while 04 proposes `document_versions` and `document_assets` as Phase 1 schema. | Add DocumentVersion/DocumentAsset ownership, invariants and lifecycle to the Document Domain before implementing the proposed schema. |
+| DOC-05 | `05_API_CONTRACT.md` ↔ `08_JOB_PROCESSING.md` | 05 target API separates binary upload (201) from explicit processing request (202); 08 documents the current v2 upload as a combined upload-and-enqueue flow (202). These can coexist as migration stages, but the transition is not specified. | Add a current→target migration table and define whether v2 remains an adapter that internally maps to upload + process. |
+| DOC-06 | `05_API_CONTRACT.md` ↔ `08_JOB_PROCESSING.md` | 05 examples use job status `PROCESSING` and generic enum examples include `SUCCEEDED`; 08's target job state machine uses `RUNNING` and terminal `COMPLETED`, while document status uses `PROCESSING/READY`. | Keep job and document state vocabularies separate and publish exact wire enums. |
+| DOC-07 | `02_ARCHITECTURE_DESIGN.md` ↔ `03_DOMAIN_DESIGN.md` | 02 Core↔Extension diagrams show arrows in both directions without defining port ownership; 03's RAG dependency diagram has `agent → mcp`, making optional MCP appear as a direct module dependency. | Define a Core-owned ToolSource port and an optional MCP adapter implementing it; verify core tests run with MCP package/config absent. |
+| DOC-08 | `03_DOMAIN_DESIGN.md` | Backend module dependency diagram contains `document → job → knowledge → document`, a cycle, while the text says no cycles are allowed. | Break the cycle using application-level orchestration/domain events or ports; redraw the graph and validate with ArchUnit. |
+| DOC-09 | `07_PROVIDER_ABSTRACTION.md` ↔ `09_SECURITY_AND_PERMISSION.md` | 07 describes environment-provider fallback when internal provider resolution is unavailable. That must not silently bypass workspace/project credential policy or hide an authorization/configuration failure. | Allow fallback only to an explicitly approved system-level provider for that task; never fallback on auth/permission errors. |
+| DOC-10 | `03_DOMAIN_DESIGN.md` ↔ `04_DATABASE_DESIGN.md` ↔ `05_API_CONTRACT.md` | Project and Workspace are modeled as separate aggregates in 03 and separate tables in 04, but README says each project equals one workspace; 05 correctly warns not to assume equivalence. | Decide and document the mapping; update legacy APIs and provider scope fields accordingly. |
+
 ## 3. Architecture Issues
 
 ### 3.1 Critical issues
 
-#### ARB-01 — Missing P0.1–P0.4 evidence
+#### ARB-01 — Foundational documentation exists, but its baseline and labels are inconsistent
 
-**Finding:** The four foundational documents are unavailable at the requested paths on `main`.
+**Finding:** P0.1–P0.4 are present. However, the root `README.md` still describes an earlier, reduced RAG Chatbox (two screens and a smaller service description), while `00_CODEBASE_AUDIT.md` describes the expanded RAG_HUB repository with MCP client/server, agent, skills, ingestion and additional modules. In addition, `01_SYSTEM_OVERVIEW.md` and `02_ARCHITECTURE_DESIGN.md` both label themselves P0.2; `03_DOMAIN_DESIGN.md` does not identify its P0 task in the title metadata; and the file index (00–11) differs from task numbering (for example, security is file 09 but task P0.6).
 
-**Impact:** The board cannot verify whether system context, domain aggregates, database schema, and later service contracts agree. P0.5–P0.9 cannot substitute for those foundational artifacts.
+**Impact:** Readers cannot reliably identify the authoritative baseline, task completion sequence, or which document supersedes another. This caused the first review to make an incorrect missing-file claim.
 
 **Required action:**
-- Restore the files at the expected paths or add an authoritative index linking their current locations.
-- If superseded, mark each document as superseded and identify the replacement.
-- Re-run the consistency review against the actual files.
+- Add `docs/architecture/README.md` as the canonical index with filename, task ID, purpose, status, source commit and dependency links.
+- Correct the P0 task label for `02_ARCHITECTURE_DESIGN.md` and explicitly identify `03_DOMAIN_DESIGN.md` as P0.3.
+- Update root README to describe the current repository, or label it clearly as a historical/minimal distribution README.
+- Add `Reviewed source commit` and `Observed vs Target` metadata consistently.
 
-**Exit criterion:** Every required Phase 0 document has one canonical location and a recorded reviewed commit.
+**Exit criterion:** A new contributor can identify the current system baseline and read the documents in the intended order without inferring task IDs.
 
 #### ARB-02 — Document ownership and normalized integration boundary are incomplete
 
@@ -270,7 +280,7 @@ The following decisions must be recorded as Architecture Decision Records (ADRs)
 
 | ID | Debt | Evidence / consequence | Priority | Recommended treatment |
 |---|---|---|---|---|
-| TD-01 | Missing foundational architecture docs at expected paths | P0.1–P0.4 cannot be reviewed. | P0 | Restore or supersede with canonical links before Phase 0 sign-off. |
+| TD-01 | No canonical architecture index and stale root README | Foundational files exist, but the README and task labels do not describe the same repository baseline. | P0 | Add architecture index, correct labels, update or mark README historical. |
 | TD-02 | Duplicate document catalogs/statuses | Spring `Document`, RAG document catalog, and chunk/index metadata have related but distinct state. | P0 | Define system of record and lifecycle mapping. |
 | TD-03 | Local path in durable job row | `sourcePath` is not a portable durable payload reference. | P0 | Replace with immutable storage key. |
 | TD-04 | Non-atomic job claim risk | Finder + save has no visible row lock/CAS. | P0 | Atomic claim + concurrency test. |
@@ -335,7 +345,8 @@ Phase 0 should be accepted only when the following evidence exists.
 
 ### Documentation and consistency
 
-- [ ] P0.1–P0.4 documents are present at canonical paths or explicitly superseded with links.
+- [x] P0.1–P0.4 documents are present at canonical paths.
+- [ ] Add a canonical architecture index and reconcile the root README with the current repository baseline.
 - [ ] Every architecture document states status, scope, source commit, and observed-vs-target convention.
 - [ ] System, domain, database, API, provider, job, security, and observability ownership tables agree.
 - [ ] `Project` vs `Workspace` terminology is resolved.
@@ -442,7 +453,7 @@ Phase 1 foundation is considered ready only when **all P0 checkboxes** in sectio
 
 The current repository demonstrates a sound direction, but it does not yet provide sufficient evidence to accept Phase 0 or freeze the Phase 1 foundation. The decision is driven by concrete blockers, not a subjective score:
 
-- P0.1–P0.4 are not available at the requested paths.
+- P0.1–P0.4 exist, but task labels, root README baseline and cross-document decisions are inconsistent.
 - Document lifecycle and normalized integration boundary are not canonical.
 - Job payload storage is tied to a local path despite separate service volumes.
 - Atomic job claiming is not demonstrated by the inspected repository query.
@@ -452,7 +463,7 @@ The current repository demonstrates a sound direction, but it does not yet provi
 
 ### 10.2 Required exit order
 
-1. **Restore the Phase 0 evidence set:** P0.1–P0.4 and a document index.
+1. **Reconcile the Phase 0 evidence set:** add a document index, correct task labels, and update or mark the root README as historical.
 2. **Freeze domain and data ownership:** Project/Workspace, Document/RAG Document, storage, normalized artifact, and chunk ownership.
 3. **Freeze lifecycle and job contracts:** distinct state machines, versioned payload, atomic claim, lease/fencing, idempotency, recovery.
 4. **Close security P0s:** production secret validation, fail-closed service authentication, trusted principal context, resource-derived workspace authorization.
