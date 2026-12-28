@@ -188,7 +188,11 @@ Workspace members, user provider credential CRUD, logout, and generic workspace 
 **Identifiers and timestamps**
 - Path IDs are UUID strings unless the resource is an opaque job ID.
 - `createdAt`, `updatedAt`, `startedAt`, `completedAt` are UTC RFC 3339 timestamps.
-- Enum values are uppercase stable identifiers (for example `QUEUED`, `PROCESSING`, `SUCCEEDED`, `FAILED`, `CANCELLED`).
+
+**Separate resource state vocabularies (target wire contract)**
+- **Job status:** `QUEUED`, `RUNNING`, `RETRYING`, `COMPLETED`, `FAILED`, `CANCELLED`. `CANCEL_REQUESTED` may be exposed only if the implementation persists and reports this intermediate state consistently; otherwise cancellation remains an operation/command, not a public status.
+- **Document status:** `UPLOADED`, `VALIDATING`, `PROCESSING`, `READY`, `PARTIAL`, `NEEDS_OCR`, `FAILED`, `QUARANTINED`, `DELETING`, `DELETED` (final subset to be frozen with the document lifecycle ADR).
+- Do not use `PROCESSING` as a Job status or `COMPLETED` as a Document status. `SUCCEEDED` is a legacy compatibility value only and must not appear in new target job responses.
 
 **Pagination**
 - Use cursor pagination for potentially large documents, messages, and jobs: `?limit=20&cursor=<opaque>`.
@@ -398,7 +402,17 @@ Never return stack traces, provider secrets, raw SQL, filesystem paths, or inter
 ```
 
 - **Errors:** 400 missing/invalid metadata; 401; 403; 409 duplicate if dedup policy rejects; 413; 415; 507 storage capacity if applicable.
-- **Implementation:** Spring stores binary in object storage and metadata in PostgreSQL. It must not parse or embed in the request thread. Existing `POST /api/documents/upload` remains.
+- **Implementation:** Spring stores the original binary and metadata reference in PostgreSQL/object storage. It must not parse or embed in the request thread. Existing `POST /api/documents/upload` remains.
+
+#### 5.3.1 Migration from the current combined RAG upload flow
+
+| Current route / behavior | Target route / behavior | Compatibility rule |
+|---|---|---|
+| Spring `POST /api/documents/upload` stores the original and invokes the current RAG v2 upload flow; the v2 call combines staging upload + enqueue and returns `202` | `POST /api/v1/documents` stores the original and returns `201 UPLOADED`; a separate `POST /api/v1/documents/{id}/process` returns `202` with a Job resource | Keep the legacy route as an adapter during migration. It should internally call the same upload and process application services, then preserve its legacy response shape. |
+| Python `POST /api/v2/documents/upload` | Private internal adapter for the combined legacy flow; eventually replaced by a command that references the immutable original object key | Do not let the v2 route create a second canonical document or an independent job source of truth. |
+| Legacy status endpoint may expose lower-case/current job values and RAG document values | Public job resource uses the Job enum above; document detail uses the Document enum above | Map values explicitly at the Spring boundary; never reuse one enum for both resource types. |
+
+Migration order: introduce the target Spring application services and storage reference first; route legacy upload through those services; move Python to read the original via a private object-storage reference; then deprecate the combined v2 upload after clients have migrated. Do not change existing callers until compatibility tests cover both routes.
 
 ### 5.4 Start document processing
 
@@ -543,7 +557,7 @@ An omitted `documentIds` means all eligible documents in the workspace. An empty
     "id": "job_01J...",
     "type": "DOCUMENT_INGESTION",
     "resourceId": "b0d7...",
-    "status": "PROCESSING",
+    "status": "RUNNING",
     "progress": 0.45,
     "stage": "EMBEDDING",
     "message": "Embedding chunks",
@@ -667,9 +681,10 @@ Requirements:
 Ingestion is asynchronous. Upload returns a document; process returns a job. Job states:
 
 ```text
-QUEUED → PROCESSING → SUCCEEDED
-                    ↘ FAILED
-QUEUED/PROCESSING → CANCEL_REQUESTED → CANCELLED
+QUEUED → RUNNING → COMPLETED
+             ↘ RETRYING → QUEUED
+             ↘ FAILED
+QUEUED/RUNNING → CANCELLED (after cancellation is confirmed)
 ```
 
 Progress is a number in `[0,1]`; stage is one of `VALIDATING`, `PARSING`, `NORMALIZING`, `CHUNKING`, `EMBEDDING`, `INDEXING`, `FINALIZING`. Progress is monotonic within one attempt. Retries increment `attempt`; a retry must not move a terminal job backwards without creating a new attempt or job.
@@ -758,7 +773,7 @@ sequenceDiagram
     RAG-->>BE: Job stage/progress/result
     BE->>DB: Update job + document READY
     FE->>BE: GET job status (poll)
-    BE-->>FE: SUCCEEDED + progress 1.0
+    BE-->>FE: COMPLETED + progress 1.0
 ```
 
 ### 11.2 RAG chat with citations
