@@ -361,6 +361,14 @@
     text-shadow: 0 0 12px rgba(255, 90, 60, 0.9);
 }
 
+.wb-galaxy-label.is-selected {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 0 14px rgba(124, 92, 255, 0.95), 0 0 4px rgba(0, 0, 0, 0.9);
+    z-index: 2;
+}
+
 .wb-galaxy-node-count {
     position: absolute;
     top: 12px;
