@@ -116,6 +116,7 @@ This may be intentional, but the distinction between **document index** and **ta
 | DOC-08 | `03_DOMAIN_DESIGN.md` | Backend module dependency diagram contains `document → job → knowledge → document`, a cycle, while the text says no cycles are allowed. | Break the cycle using application-level orchestration/domain events or ports; redraw the graph and validate with ArchUnit. |
 | DOC-09 | `07_PROVIDER_ABSTRACTION.md` ↔ `09_SECURITY_AND_PERMISSION.md` | 07 describes environment-provider fallback when internal provider resolution is unavailable. That must not silently bypass workspace/project credential policy or hide an authorization/configuration failure. | Allow fallback only to an explicitly approved system-level provider for that task; never fallback on auth/permission errors. |
 | DOC-10 | `03_DOMAIN_DESIGN.md` ↔ `04_DATABASE_DESIGN.md` ↔ `05_API_CONTRACT.md` | Project and Workspace are modeled as separate aggregates in 03 and separate tables in 04, but README says each project equals one workspace; 05 correctly warns not to assume equivalence. | Decide and document the mapping; update legacy APIs and provider scope fields accordingly. |
+| DOC-11 | `04_DATABASE_DESIGN.md` | The file had one unmatched closing Markdown fence at EOF, which could affect rendering. | Fixed in commit `b5b625b`; a second-pass check now finds balanced fenced blocks across all reviewed architecture files. |
 
 ## 3. Architecture Issues
 
