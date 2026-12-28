@@ -438,7 +438,7 @@ Phase 1 foundation is considered ready only when **all P0 checkboxes** in sectio
 
 ### 10.1 Decision
 
-<badge color="danger">NOT READY</badge>
+**NOT READY**
 
 The current repository demonstrates a sound direction, but it does not yet provide sufficient evidence to accept Phase 0 or freeze the Phase 1 foundation. The decision is driven by concrete blockers, not a subjective score:
 
