@@ -50,8 +50,21 @@ The following assessment is based on the current source files inspected in the r
 | Graph Store | No graph database adapter or graph-store port identified | Not integrated | Defer until graph retrieval/use cases are defined |
 
 ### 2.1 Important existing behavior
+### 2.1.1 Provider resolution and fallback security policy (normative target)
 
-- LLM resolution currently asks Spring's internal provider-resolution endpoint for project/user configuration, using a TTL cache and failure cooldown. If resolution is unavailable, the caller can fall back to the environment-configured provider.
+Environment configuration is **not** an automatic substitute for a failed user/project credential lookup. A fallback is permitted only when all of the following are true:
+
+1. The task/purpose has an explicit fallback policy enabled by an operator; fallback is not inferred from a missing credential.
+2. The fallback is a platform/system-level provider approved for that exact purpose and data classification. It must not silently inherit or impersonate a user/project credential.
+3. The failure is an availability failure (for example connection timeout or eligible 5xx) and the resolver can establish that the request remains authorized.
+4. The fallback provider/model is allowlisted, usage/cost is attributable to the requesting workspace, and the fallback decision is observable without logging credentials or prompt content.
+
+**Never fallback** on 401/403, workspace/resource authorization failure, invalid or revoked credentials, malformed provider configuration, unsupported model/capability, tenant mismatch, or an explicit policy denial. These are deterministic security/configuration failures and must be returned to the caller as typed errors.
+
+If the internal resolver is unavailable and the caller cannot prove that a system-level fallback is authorized for the requested workspace and purpose, fail closed with a provider-resolution availability error. Do not use a process-wide API key to bypass project/user credential policy.
+
+
+- LLM resolution currently asks Spring's internal provider-resolution endpoint for project/user configuration, using a TTL cache and failure cooldown. The inspected implementation has an environment-provider fallback path; this is a current behavior to harden, not an authorization rule.
 - The current resolver is primarily LLM-oriented: the request includes a purpose and optional provider/model, and the parsed result contains provider, model, credential and endpoint metadata.
 - The current LLM factory supports multiple concrete providers, but they do not necessarily expose identical capabilities.
 - Embedding configuration is process-level in `EmbeddingSettings`; it is not currently resolved through the same project/user flow as LLM configuration.
