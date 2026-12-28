@@ -1,4 +1,6 @@
-# RAG Chatbox
+# RAG Chatbox — legacy application snapshot
+
+> **Lưu ý về phạm vi:** README này giữ lại hướng dẫn chạy và mô tả của bản ứng dụng RAG Chatbox tối giản. Nó không phải bản kiểm kê đầy đủ của repository KnowledgeHub hiện tại. Kiến trúc tổng thể, MCP server/client, agent, skills, ingestion và các quyết định Phase 0 được mô tả tại [`docs/architecture/README.md`](docs/architecture/README.md). Khi có khác biệt, dùng bộ tài liệu kiến trúc làm nguồn tham chiếu cho phạm vi toàn repository; các endpoint bên dưới vẫn là ghi chú về ứng dụng/legacy API và cần đối chiếu với API contract.
 
 Bản tách riêng, tinh gọn của **RAG_Chatbot** — chỉ giữ lại phần *RAG chatbox*: một
 notebook gồm **Chat** (hỏi đáp có trích nguồn + Studio tools) và **Sources**
@@ -100,7 +102,7 @@ Mở `http://localhost:5173`, đăng ký tài khoản (hoặc đăng nhập), ap
 | Nhóm | Endpoint |
 | --- | --- |
 | Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/send-otp`, `/verify-otp`, `GET /api/auth/me` |
-| Notebook | `GET/POST /api/academy/projects` (mỗi project = 1 workspace) |
+| Academy / Notebook | `GET/POST /api/academy/projects` (legacy project API; chưa kết luận quan hệ 1:1 với `Workspace`) |
 | Sources | `POST /api/documents/upload`, `GET /api/documents?workspaceId=…`, `GET /api/documents/{id}/preview`, `/download`, `DELETE /api/documents/{id}` |
 | Chat | `GET /api/study?workspaceId=…`, `POST /api/study/sessions`, `POST /api/study/sessions/{id}/messages` |
 | Sources của chat | `POST/DELETE /api/study/sessions/{id}/sources`, `PATCH …/sources/select-all` |
