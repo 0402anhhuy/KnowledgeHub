@@ -1193,4 +1193,3 @@ Mỗi thay đổi phá vỡ chia 3 bước, mỗi bước là một lần phát 
 | OQ8 | Có yêu cầu pháp lý hoặc doanh nghiệp về vị trí lưu trữ, mã hóa file gốc, thời hạn lưu giữ không? |
 | OQ9 | BM25 file toàn cục có chịu được số lượng workspace dự kiến không? Cần partition hoặc chuyển sang kho khác? |
 | OQ10 | Có dự định đa instance backend không (ảnh hưởng tới việc bắt buộc chuyển storage sang S3 và lock)? |
-```
