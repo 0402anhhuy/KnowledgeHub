@@ -118,19 +118,15 @@ Second-pass verification on branch `main` fetched all of the following successfu
 
 ### 3.1 Critical issues
 
-#### ARB-01 — Foundational documentation exists, but its baseline and labels are inconsistent
+#### ARB-01 — Foundational documentation baseline and task identity
 
-**Finding:** P0.1–P0.4 are present. However, the root `README.md` still describes an earlier, reduced RAG Chatbox (two screens and a smaller service description), while `00_CODEBASE_AUDIT.md` describes the expanded RAG_HUB repository with MCP client/server, agent, skills, ingestion and additional modules. In addition, `01_SYSTEM_OVERVIEW.md` and `02_ARCHITECTURE_DESIGN.md` both label themselves P0.2; `03_DOMAIN_DESIGN.md` does not identify its P0 task in the title metadata; and the file index (00–11) differs from task numbering (for example, security is file 09 but task P0.6).
+**Finding:** P0.1–P0.4 documents are present. The root README describes a smaller RAG Chatbox application snapshot, while the codebase audit covers the expanded KnowledgeHub repository. The file prefix is a document-order index, not a task ID: files 01 and 02 are companion documents for P0.2, and file 03 is P0.3.
 
-**Impact:** Readers cannot reliably identify the authoritative baseline, task completion sequence, or which document supersedes another. This caused the first review to make an incorrect missing-file claim.
+**Remediation:** The root README now labels its scope and links to `docs/architecture/README.md`. The architecture index defines the reading order, task mapping, status conventions, ownership baseline and unresolved decisions. The P0.2 companion relationship and P0.3 domain task are explicit in document metadata.
 
-**Required action:**
-- Add `docs/architecture/README.md` as the canonical index with filename, task ID, purpose, status and reading order. **Completed.**
-- Clarify P0.2 companion-document numbering and identify `03_DOMAIN_DESIGN.md` as P0.3. **Completed.**
-- Label root README as a legacy/minimal application snapshot and link to the architecture index. **Completed.**
-- Add `Reviewed source commit` and `Observed vs Target` metadata consistently.
+**Remaining follow-up:** Add reviewed-source-commit metadata consistently when the source baseline is refreshed. This is traceability work; it does not change the current NOT READY decision.
 
-**Exit criterion:** A new contributor can identify the current system baseline and read the documents in the intended order without inferring task IDs.
+**Exit criterion:** A new contributor can identify the current system baseline and read the documents in the intended order without inferring task IDs. **Documentation navigation/identity: satisfied.**
 
 #### ARB-02 — Document ownership and normalized integration boundary are incomplete
 
