@@ -1,6 +1,6 @@
 # 03 — DOMAIN AND MODULE BOUNDARY DESIGN
 
-> Trạng thái: **ĐỀ XUẤT KIẾN TRÚC P0.3**
+> **Document:** 03 · **Task:** P0.3 · **Status:** Proposed, grounded in inspected source.
 > Ngày: 28/12/2026
 > Phạm vi: thiết kế domain, module boundary, ownership dữ liệu và trách nhiệm giữa Spring Boot Backend, Python RAG Service, MCP Server.
 > Tài liệu liên quan: `00_CODEBASE_AUDIT.md`, `01_SYSTEM_OVERVIEW.md`, `02_ARCHITECTURE_DESIGN.md`, `PHASE_0_PLATFORM_AUDIT.md`.
@@ -193,25 +193,33 @@ Ghi chú: MCP Server chỉ chuyển tiếp PAT. Backend xác thực và ánh x�
 | Events | `WorkspaceCreated`, `WorkspaceMemberAdded`, `WorkspaceMemberRemoved`, `ProjectCreated`, `ProjectArchived` |
 | Data Owner | Backend |
 
-Ghi chú: hiện mỗi `Project` ứng với một workspace (README). RAG service chỉ nhận `workspace_id`, `project_id`, `user_id` làm ngữ cảnh lọc, không quản lý membership.
+Ghi chú: không suy ra quan hệ 1:1 giữa `Project` và `Workspace` từ README cũ. Source/schema được rà soát cho thấy hai khái niệm/record được dùng riêng và `Project` chưa có `workspace_id`; API legacy còn dùng `projectId`. Quan hệ aggregate, mapping ID và phạm vi credential phải được chốt bằng ADR trước khi hợp nhất hoặc đổi contract. RAG service chỉ nhận context ID do Backend xác thực, không tự quản lý membership.
 
 ### 4.3. Document
 
 | Hạng mục | Thiết kế |
 |---|---|
 | Business Responsibility | Metadata tài liệu, upload/download/preview, vòng đời tài liệu, liên kết tài liệu với workspace |
-| Main Entities | `Document` |
-| Value Objects | `DocumentId`, `FileName`, `MimeType`, `StoragePath`, `DocumentStatus`, `ContentHash` |
-| Aggregates | `Document` (root) |
-| Domain Services | `DocumentAccessPolicy`, `DocumentLifecyclePolicy`, `UploadPolicy` |
-| Application Services | `DocumentService` |
-| Repository Interfaces | `DocumentRepository`, `FileStoragePort` |
-| Infrastructure | JPA repository, local file storage (`APP_STORAGE_UPLOAD_DIR`), adapter preview/download |
-| Public APIs | `/api/documents/**` |
-| Events | `DocumentUploaded`, `DocumentDeleted`, `DocumentStatusChanged` |
-| Data Owner | Backend (metadata và file nhị phân) |
+| Main Entities | `Document`, `DocumentVersion`, `DocumentAsset` (asset metadata/reference) |
+| Value Objects | `DocumentId`, `DocumentVersionId`, `FileName`, `MimeType`, `StorageKey`, `DocumentStatus`, `ContentHash`, `AssetType` |
+| Aggregates | `Document` là aggregate root; `DocumentVersion` là version bất biến thuộc vòng đời Document; `DocumentAsset` là metadata/reference dẫn xuất gắn với đúng một version |
+| Domain Services | `DocumentAccessPolicy`, `DocumentLifecyclePolicy`, `UploadPolicy`, `VersionPublicationPolicy` |
+| Application Services | `DocumentService`, `DocumentVersionService`, `DocumentProcessingOrchestrator` (điều phối qua port) |
+| Repository Interfaces | `DocumentRepository`, `DocumentVersionRepository`, `DocumentAssetRepository`, `FileStoragePort` |
+| Infrastructure | JPA repositories, local staging adapter (`APP_STORAGE_UPLOAD_DIR`), preview/download adapter; target: private object storage |
+| Public APIs | `/api/documents/**`; target version endpoints được bổ sung sau khi chốt contract |
+| Events | `DocumentUploaded`, `DocumentVersionCreated`, `DocumentVersionPublished`, `DocumentAssetRegistered`, `DocumentDeleted`, `DocumentStatusChanged` |
+| Data Owner | Backend sở hữu metadata/version/asset reference và quyền truy cập; storage adapter lưu bytes. Python tạo artifact và đăng ký metadata qua internal API |
 
-Ghi chú: `RagDocument` được xếp vào Knowledge (mục 4.5) vì là catalog phục vụ RAG, không phải file gốc.
+**Document invariants (target):**
+
+1. Mỗi version thuộc đúng một `Document`; `version_no` tăng đơn điệu và source bytes/content hash của version đã publish là bất biến.
+2. Một `Document` có tối đa một version `is_current=true`; publish version mới phải chuyển current trong một transaction.
+3. `DocumentAsset` luôn tham chiếu đúng một `DocumentVersion`, có `asset_type` và `storage_key`; asset không được dùng để thay thế original binary.
+4. Chunk, embedding và index phải mang `document_version_id`/source revision để không trộn dữ liệu giữa các version.
+5. Xóa document áp dụng retention/deletion policy cho original, versions, assets, chunks, vectors và job payload references.
+
+Ghi chú: `RagDocument` được xếp vào Knowledge (mục 4.5) vì là catalog phục vụ RAG, không phải file gốc. `DocumentVersion`/`DocumentAsset` là **target domain concepts**; schema hiện tại chưa có các bảng này.
 
 ### 4.4. Processing
 
@@ -577,14 +585,18 @@ flowchart TD
     CONV --> BRIDGE
 
     DOC --> WS
-    DOC --> JOB
     DOC --> BRIDGE
 
     KNOW --> WS
-    KNOW --> DOC
 
-    JOB --> KNOW
     JOB --> BRIDGE
+
+    DOCFLOW["document-processing application orchestrator"]
+    API --> DOCFLOW
+    DOCFLOW --> DOC
+    DOCFLOW --> KNOW
+    DOCFLOW --> JOB
+    DOCFLOW --> BRIDGE
 
     INT --> ID
     INT --> WS
@@ -611,8 +623,9 @@ flowchart TD
 Quy tắc đọc sơ đồ:
 
 - `identity` và `shared` nằm ở đáy, không phụ thuộc domain nào khác (ngoài `shared`).
-- Không có vòng phụ thuộc. Nếu hai module cần nhau thì dùng **domain event** hoặc tách **port** ra `shared`.
+- `document`, `knowledge` và `job` không phụ thuộc trực tiếp lẫn nhau. `document-processing application orchestrator` điều phối use case và gọi public ports của các module; domain modules không gọi ngược orchestrator.
 - `ragbridge` là cổng duy nhất để backend nói chuyện với RAG service (cả chiều đi lẫn chiều endpoint nội bộ).
+- Enforce dependency direction bằng ArchUnit/module tests; không chỉ dựa vào sơ đồ tài liệu.
 
 ### 6.3. Layer Dependency trong mỗi module
 
@@ -633,7 +646,8 @@ flowchart TD
     R_ING["ingest_service, worker"]
     R_RET["retrievers"]
     R_AGENT["agent, graph"]
-    R_MCP["mcp client"]
+    R_MCP["MCP client adapter (optional)"]
+    R_TOOL["ToolSource port (owned by Core agent boundary)"]
     R_PROV["provider_config, llm_resolver"]
     R_STORE["stores"]
     R_FACT["factories"]
@@ -647,7 +661,8 @@ flowchart TD
     R_RET --> R_STORE
     R_RET --> R_FACT
     R_AGENT --> R_RET
-    R_AGENT --> R_MCP
+    R_AGENT --> R_TOOL
+    R_MCP -.->|"implements"| R_TOOL
     R_AGENT --> R_PROV
     R_FACT --> R_PROV
     R_ING --> R_CORE
