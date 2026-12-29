@@ -158,10 +158,13 @@ sequenceDiagram
   AUTH-->>BE: allow
   BE->>VAL: stream size/type/hash inspection
   VAL-->>BE: validated metadata
-  BE->>DB: reserve idempotency intent
-  BE->>ST: put immutable object
+  BE->>ST: stream to unique quarantine/staging object
+  ST-->>BE: staged ref + actual size/hash
+  BE->>VAL: verify signature/policy
+  VAL-->>BE: validated receipt
+  BE->>ST: promote/copy to immutable version key
   ST-->>BE: opaque reference + verified checksum
-  BE->>DB: transaction Document(ACTIVE) + Version + Job(QUEUED) + outbox
+  BE->>DB: transaction Document(ACTIVE) + Version + Job(QUEUED) + idempotency tuple
   DB-->>BE: commit
   BE-->>FE: 202 Accepted + IDs
   JOB->>PY: dispatch exact version
@@ -171,7 +174,7 @@ sequenceDiagram
   PY-->>BE: authenticated result callback
 ~~~
 
-Intent states must be recoverable: RESERVED, STORED, COMMITTED, FAILED/EXPIRED. If object write succeeds and DB commit fails, record orphan cleanup; do not rely only on best-effort delete in the request thread.
+The upload attempt is identified by a server-generated uploadId and private staging key. The durable idempotency tuple is committed with the Job row after the actual content checksum is known; no long-running DB transaction is held during streaming. If a concurrent request wins the unique idempotency constraint, compare the stored fingerprint: same fingerprint returns the winner's Document/Version/Job and cleans the losing staged object; different fingerprint returns 409. If object promotion succeeds but DB commit fails, attempt compensation and rely on a bounded staging/orphan sweeper for crash cases; never assume best-effort deletion is sufficient.
 
 ## 4. Upload Validation Policy
 
