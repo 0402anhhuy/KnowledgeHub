@@ -68,6 +68,8 @@ This is a focused source inspection, not an exhaustive audit, runtime test or se
 
 Important distinction: `pyproject.toml` does not currently declare LiteParse/MarkItDown, while `requirements.txt` does. This is a dependency-governance inconsistency to resolve before implementation; this document does not assume which installation manifest is authoritative.
 
+A further execution-path finding: `DocumentIngestWorker._parse_and_chunk()` routes PDF through `uses_markdown_pipeline()` and re-raises `NeedsOCRError`. The legacy `loaders.py` contains PyMuPDF + RapidOCR support, but that does **not** mean scanned PDFs automatically fall back to it in the primary worker path. The current primary path can therefore end at `needs_ocr` without invoking the legacy OCR loader. P1.3 must wire OCR through an explicit ParserRouter fallback and prove it with a worker integration test.
+
 ### 2.3 Classification
 
 | Classification | Existing component | Decision |
