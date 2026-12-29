@@ -175,18 +175,18 @@ sequenceDiagram
   participant Worker as Python Worker
   participant Store as Source / Derived Storage
 
-  User->>FE: Upload accepted / request processing
-  FE->>Spring: POST processing-jobs + Idempotency-Key
+  User->>FE: Upload document
+  FE->>Spring: POST /api/v1/workspaces/{workspaceId}/documents + Idempotency-Key
   Spring->>Spring: Authorize workspace and document version
   Spring->>Store: Verify durable source reference
-  Spring->>DB: Create Job (QUEUED) + event
+  Spring->>DB: Commit Document(ACTIVE) + Version + Job(QUEUED) + outbox
   DB-->>Spring: Commit
   Spring-->>FE: 202 Accepted (jobId, statusUrl)
   FE->>Spring: GET /jobs/{jobId}
   Spring->>DB: Read status/progress
   DB-->>Spring: QUEUED
   Spring-->>FE: QUEUED
-  Worker->>Spring: POST /internal/jobs/claim
+  Worker->>Spring: POST /api/internal/v1/worker/jobs/claim
   Spring->>DB: Atomic claim + lease token + attempt
   DB-->>Spring: Claimed Job
   Spring-->>Worker: Job envelope + scoped source capability
@@ -295,13 +295,14 @@ Do not immediately rename the persisted enum if old controllers, Python queue ad
 
 Job and Document are different aggregates:
 
-| Job | Document | Interpretation |
+| Job status | Document.status | Processing projection |
 |---|---|---|
-| QUEUED / RUNNING | PROCESSING | Normal ingestion |
-| RETRYING | PROCESSING or RETRY_PENDING (if document contract adds it) | Job waits before next attempt |
-| COMPLETED | READY | Only after Spring verifies normalized result, chunks/index policy and asset refs |
-| FAILED | FAILED or NEEDS_REVIEW | Depends on failure class and whether partial output is useful |
-| CANCELLED | UPLOADED / PROCESSING_STOPPED / prior stable state | Document lifecycle policy decides; cancellation does not imply document deletion |
+| PENDING / QUEUED / RUNNING / RETRYING | ACTIVE | Processing projection reflects the exact Job status/stage; Document lifecycle is unchanged |
+| COMPLETED | ACTIVE | Processing projection COMPLETED only after Spring verifies normalized result and required asset refs |
+| FAILED | ACTIVE | Processing projection FAILED with safe error code; Document remains available for retry/new version |
+| CANCELLED | ACTIVE | Processing projection CANCELLED; cancellation does not imply archive/delete |
+
+ARCHIVED and DELETED are independent Document lifecycle states and are never Job statuses.
 
 A Job can be COMPLETED while optional features are unavailable only if its declared completion policy permits partial output. The result must carry warnings/quality state. Job completion is allowed only after Spring validates and registers the NORMALIZED_DOCUMENT and required asset references; Document.status remains ACTIVE and processing projection reports the Job outcome.
 
@@ -762,7 +763,7 @@ Future broker/event mode:
 
 ## 12. API Contract
 
-All paths below are proposed canonical contracts. Preserve existing \`/api/rag/ingest/jobs\` and v2 upload behavior during migration; implement adapters before removing legacy routes.
+Initial upload atomically creates Document + Version + first Job as part of the upload acceptance saga. The only explicit processing command is version-scoped reprocess. Preserve existing \`/api/rag/ingest/jobs\` and v2 upload behavior during migration; implement adapters before removing legacy routes.
 
 ### 12.1 Public Spring APIs
 
