@@ -83,7 +83,7 @@ Spring authorizes access before streaming or minting a short-lived, exact-object
 |---|---|---|---|
 | Public Spring API | /api/v1 | Browser / trusted clients | User access JWT |
 | Legacy Spring API | /api/** | Existing clients during migration | Existing auth plus strengthened policy |
-| Spring internal worker API | /api/internal/v1 | Python worker only | Service credential; fail closed |
+| Spring internal worker API | /api/internal/v1/worker/jobs/... | Python worker only | Dedicated Python→Spring worker credential; fail closed |
 | Python internal execution API (future push adapter) | /internal/v1 | Spring only | Service credential; private network |
 | Python liveness/readiness | /api/v1/health/** | Orchestrator / internal monitor | Private network/probe policy |
 | MCP | Existing MCP transport | MCP clients | Scoped MCP PAT |
@@ -98,8 +98,8 @@ Public JSON uses camelCase, UUID strings and RFC 3339 UTC timestamps. Python may
 | X-Request-ID: UUID | All hops | Propagate validated ID; create if absent |
 | Idempotency-Key | Browser → Spring | Required for upload, new version, job create and retry |
 | If-Match | Browser → Spring | Optimistic metadata update |
-| X-API-Key | Service ↔ service | MVP service authentication; never browser-visible |
-| X-User-Id, X-User-Workspaces | Spring → Python | Trusted context over authenticated channel only |
+| X-Spring-Service-Key | Spring → Python | Dedicated Spring service credential; never browser-visible |
+| X-Worker-Service-Key | Python → Spring | Distinct worker credential; never reuse Spring→Python secret |
 | X-Job-ID, X-Document-Version-ID | Worker → Spring | Correlation hints; server validates persisted relationship and lease |
 | traceparent | All hops | Optional W3C trace context; not authorization |
 
@@ -181,7 +181,7 @@ Upload response:
       "workspaceId": "cc7cda21-13a4-4a0e-9f40-2a72b8d6f301",
       "title": "Architecture Notes",
       "filename": "architecture-notes.pdf",
-      "status": "QUEUED",
+      "status": "ACTIVE",
       "currentVersion": {
         "id": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
         "versionNumber": 1,
@@ -242,11 +242,11 @@ A version is immutable. Metadata PATCH does not create a version; replacing byte
 | GET | /api/v1/jobs/{jobId}/events | Paginated state/progress history |
 | POST | /api/v1/jobs/{jobId}/cancel | Cooperative cancellation request |
 | POST | /api/v1/jobs/{jobId}/retry | Create linked retry Job |
-| POST | /api/v1/jobs | Create approved processing Job for an existing version |
+| — | — | No generic public Job-creation endpoint in MVP; initial upload atomically creates the first Job and reprocess uses the version-scoped command below |
 
-Job detail includes documentId, documentVersionId, type, status, stage, progress, attempt, maxAttempts, createdAt, startedAt, finishedAt, nextAttemptAt, safe error and links. It excludes worker secrets, source content, stack traces and object keys.
+Job detail includes documentId, documentVersionId, jobType, status, stage, progress, attemptCount, maxAttempts, createdAt, startedAt, completedAt, availableAt, safe error and links. It excludes worker secrets, source content, stack traces and object keys.
 
-Retry creates a new Job linked by parentJobId/retryOfJobId; it is not a client PATCH to status. Cancellation is cooperative. Terminal Jobs cannot be cancelled or overwritten by late callbacks.
+Retry creates a new Job linked by replayOfJobId; it is not a client PATCH to status. Cancellation is cooperative. Terminal Jobs cannot be cancelled or overwritten by late callbacks.
 
 ### 4.7 Processing APIs
 
@@ -254,7 +254,7 @@ Retry creates a new Job linked by parentJobId/retryOfJobId; it is not a client P
 |---|---|---|
 | GET | /api/v1/documents/{documentId}/processing | Current-version processing projection |
 | GET | /api/v1/documents/{documentId}/versions/{versionId}/processing | Exact-version processing summary |
-| POST | /api/v1/documents/{documentId}/versions/{versionId}/processing | Request reprocess with approved options |
+| POST | /api/v1/documents/{documentId}/versions/{versionId}/reprocess | Create a new Job for the exact immutable version |
 | GET | /api/v1/documents/{documentId}/versions/{versionId}/normalized-document | Normalized output summary/reference |
 | GET | /api/v1/documents/{documentId}/versions/{versionId}/assets | Extracted asset list |
 
@@ -290,7 +290,7 @@ Claim response (204 if no work; otherwise 200):
 {
   "jobId": "job_opaque_id",
   "leaseToken": "opaque-fencing-token",
-  "attempt": 2,
+  "attemptCount": 2,
   "documentId": "9f0f1d7e-6a88-4c50-b75b-2cb3f0f5c7d1",
   "documentVersionId": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
   "workspaceId": "cc7cda21-13a4-4a0e-9f40-2a72b8d6f301",
@@ -349,7 +349,7 @@ Python returns references and measured metadata, not a large normalized JSON bod
 
 ### 6.1 MVP: no second Job control plane
 
-The requested “Submit Processing”, “Get Processing Status”, “Cancel Processing”, “Retry Processing” and “Retrieve Processing Result” belong to the **Spring public Job/Processing API** in MVP. They must not independently create or mutate a second durable Python Job.
+The initial processing Job is created atomically with upload acceptance. For an existing version, reprocess uses the single version-scoped command `POST /api/v1/documents/{documentId}/versions/{versionId}/reprocess`. Status, cancel, retry and result retrieval remain Spring public Job APIs. Python does not create or own a second durable Job.
 
 | Requested capability | Canonical API | Python behavior |
 |---|---|---|
@@ -413,16 +413,16 @@ Server resolves documentVersionId from the route and validates that the version 
   "success": true,
   "data": {
     "id": "job_opaque_id",
-    "type": "document.ingest",
+    "jobType": "document.process",
     "status": "QUEUED",
     "stage": "WAITING_FOR_WORKER",
     "progress": 0.0,
-    "attempt": 0,
+    "attemptCount": 0,
     "maxAttempts": 3,
     "documentId": "9f0f1d7e-6a88-4c50-b75b-2cb3f0f5c7d1",
     "documentVersionId": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
     "createdAt": "2026-12-29T03:00:00Z",
-    "nextAttemptAt": null,
+    "availableAt": null,
     "error": null
   },
   "requestId": "a7e0f3b2-7c11-4c9b-8b4c-88c71d80f3b2"
@@ -557,7 +557,7 @@ Do not add RabbitMQ/Kafka/Celery solely to satisfy a diagram. Revisit when queue
 
 MVP controls:
 1. Private network/ingress policy; Python and internal Spring paths are not browser-routable.
-2. Separate high-entropy service credential for Spring↔Python; never reuse user JWT or MCP PAT.
+2. Use two directional service identities: Spring→Python and Python→Spring have distinct credentials/headers; never reuse user JWT, MCP PAT or one directional secret for the other direction.
 3. Require non-empty secret at startup in production/staging; fail closed when missing.
 4. Compare credentials in constant time; rotate with overlapping key IDs and short migration window.
 5. Restrict each service identity to required endpoints/operations.
@@ -926,7 +926,7 @@ Keep these separate:
 | OQ-01 | Production S3-compatible object store | Keep provider-neutral port; choose from deployment constraints |
 | OQ-02 | Public SSE for Job events | Polling for MVP; measure before SSE |
 | OQ-03 | Internal auth: API key or mTLS/workload identity | Separate API key for MVP, fail-closed; mTLS hardening |
-| OQ-04 | Project ↔ Workspace mapping | Do not infer; retain separate domain decision |
+| OQ-04 | Project ↔ Workspace mapping | Workspace is the tenant boundary; legacy Project/course IDs are metadata/compatibility references until a data-verified mapping ADR exists |
 | OQ-05 | Full OpenAPI source location | docs/api/ unless repo convention selects another |
 | OQ-06 | MEMBER write permissions | Read-only until approved |
 | OQ-07 | Python v2 upload retirement | After React/Spring migration and usage evidence |
@@ -969,3 +969,8 @@ Keep these separate:
 - docs/architecture/phase-1/04_NORMALIZED_DOCUMENT_SCHEMA.md
 - docs/architecture/phase-1/05_OCR_LAYOUT_ASSET_EXTRACTION.md
 - docs/architecture/phase-1/06_JOB_PROCESSING_WORKFLOW.md
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
