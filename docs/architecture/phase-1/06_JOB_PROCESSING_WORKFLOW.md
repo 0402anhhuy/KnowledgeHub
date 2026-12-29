@@ -789,7 +789,6 @@ Content-Type: application/json
 
 ~~~json
 {
-  "documentVersionId": "version-uuid",
   "processingProfile": "balanced",
   "languageHints": ["vi", "en"]
 }
@@ -806,7 +805,7 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
   "status": "QUEUED",
   "documentId": "document-uuid",
   "documentVersionId": "version-uuid",
-  "statusUrl": "/api/v1/jobs/job-uuid",
+  "statusUrl": "/api/v1/jobs/job-opaque-id",
   "createdAt": "2026-12-29T10:00:00Z"
 }
 ~~~
@@ -844,7 +843,7 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
 ~~~json
 {
   "result": {
-    "normalizedDocumentId": "normalized-uuid",
+    "normalizedDocumentAssetId": "asset-opaque-id",
     "schemaVersion": "1.0.0",
     "assetCount": 14,
     "chunkCount": 86,
