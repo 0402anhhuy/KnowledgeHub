@@ -800,13 +800,17 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
 
 ~~~json
 {
-  "id": "job-opaque-id",
-  "jobType": "document.process",
-  "status": "QUEUED",
-  "documentId": "document-uuid",
-  "documentVersionId": "version-uuid",
-  "statusUrl": "/api/v1/jobs/job-opaque-id",
-  "createdAt": "2026-12-29T10:00:00Z"
+  "success": true,
+  "data": {
+    "id": "job-opaque-id",
+    "jobType": "document.process",
+    "status": "QUEUED",
+    "documentId": "document-uuid",
+    "documentVersionId": "version-uuid",
+    "statusUrl": "/api/v1/jobs/job-opaque-id",
+    "createdAt": "2026-12-29T10:00:00Z"
+  },
+  "requestId": "a7e0f3b2-7c11-4c9b-8b4c-88c71d80f3b2"
 }
 ~~~
 
@@ -814,6 +818,8 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
 
 ~~~json
 {
+  "success": true,
+  "data": {
   "id": "job-opaque-id",
   "jobType": "document.process",
   "jobVersion": 1,
@@ -835,6 +841,8 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
   "startedAt": "2026-12-29T10:00:02Z",
   "updatedAt": "2026-12-29T10:00:18Z",
   "completedAt": null
+  },
+  "requestId": "a7e0f3b2-7c11-4c9b-8b4c-88c71d80f3b2"
 }
 ~~~
 
