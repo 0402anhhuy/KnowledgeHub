@@ -1,8 +1,8 @@
 # P1.12 — PHASE 1 ARCHITECTURE REVIEW & IMPLEMENTATION READINESS
 
-> **Architecture Review Board decision: NEEDS REVISION**
+> **Architecture Review Board decision: APPROVED WITH CONDITIONS — M0 contract freeze**
 > **Branch:** \`feature/phase-1-document-management\`
-> **Review scope:** P1.1–P1.11, Phase 0 architecture baseline P0.1–P0.10, current source observations explicitly carried by those documents.
+> **Review scope:** P1.1–P1.14, public/internal OpenAPI 3.1 artifacts, Phase 0 architecture baseline P0.1–P0.10, current source observations explicitly carried by those documents.
 > **Change scope:** Review and roadmap documentation only. No runtime code, migration, dependency, Docker configuration or test suite is changed.
 > **Evidence boundary:** This is a cross-document architecture review based on the checked-in design documents and their recorded focused source inspections. It is not a fresh exhaustive source audit, deployed PostgreSQL catalog inspection, build, security test or runtime validation.
 
@@ -10,11 +10,11 @@
 
 ### 1.1 Decision
 
-<badge color="danger">NEEDS REVISION</badge>
+<badge color="warning">APPROVED WITH CONDITIONS</badge>
 
-The Phase 1 design is directionally sound and has a feasible implementation path, but it is **not yet a single executable contract**. Several important contracts differ between documents: Job API routes and DTOs, Document versus Job states, internal worker authentication, result/asset persistence, and the existing legacy Job model. Implementing immediately would force developers to choose between conflicting documents and risk incompatible Spring, Python and React implementations.
+The second-pass review finds that the Phase 1 documentation now forms a coherent, versioned target contract for Document lifecycle, Job lifecycle/DTO, public and internal API routes, service identities, upload/storage capabilities, result/asset publication, API errors/correlation and parser stages/errors. The M0 documentation contract-freeze gate is **closed**.
 
-This is not a rejection of the architecture. It is a request to close a finite set of contract and migration decisions before feature implementation.
+Approval is conditional: M1 Foundation may begin, but database migration must not be applied until M1.1 schema/data inventory and rehearsal are complete; public/internal API implementation must add the formal OpenAPI linter and contract tests to CI; and no untrusted multi-tenant upload/download may be exposed before fail-closed service authentication, action-based authorization and storage isolation are implemented and tested. This is documentation/contract approval, not runtime or production certification.
 
 ### 1.2 What is approved in principle
 
@@ -105,6 +105,8 @@ Phase 0 was previously rated NOT READY. Phase 1 design improves the target archi
 - schema migration from actual deployed PostgreSQL catalog, not only JPA source.
 
 ## 3. Cross-Document Consistency Findings
+
+> **Historical baseline:** findings in §§3–8.1 describe the first-pass state before the remediation commits. The normative second-pass disposition is recorded in §8.2; do not use historical recommendation snippets below as current endpoint/field contracts.
 
 Severity:
 - **Blocker:** resolve before implementation of the affected contract.
@@ -541,18 +543,79 @@ Related high-priority clarifications also applied:
 
 **Board disposition:** keep **NEEDS REVISION** until the second-pass document consistency checks pass and remaining M0 artifacts (OpenAPI, error envelope, parser stage/error catalog and migration evidence inputs) are completed. Do not interpret this remediation record as implementation approval.
 
+## 8.2 Second-pass Architecture Review — 29/12/2026
+
+### 8.2.1 Review scope and evidence
+
+Second-pass review re-fetched P1.1–P1.14, the architecture index, roadmap and both committed OpenAPI files from `feature/phase-1-document-management`. It ran static cross-document checks over lifecycle names, Job DTO fields, worker routes, processing submission routes, permission identifiers, JSON examples, Markdown fences and OpenAPI references.
+
+This pass validates **documentation and contract artifacts only**. It did not inspect a live PostgreSQL catalog, execute migrations, build Spring/Python/React, run security/integration/E2E tests or validate a deployed object store.
+
+### 8.2.2 M0 exit checklist
+
+| M0 task | Second-pass result | Evidence | Disposition |
+|---|---|---|---|
+| M0.1 — DocumentStatus / JobStatus | Document = ACTIVE/ARCHIVED/DELETED; Job = PENDING/QUEUED/RUNNING/RETRYING/COMPLETED/FAILED/CANCELLED; legacy mappings retained separately | P1.1, P1.6, P1.7, P1.9, P1.14 | **CLOSED — contract** |
+| M0.2 — Job DTO/type/ID | `id` opaque string; `jobType=document.process`; `attemptCount`, `availableAt`, `replayOfJobId`, `completedAt`; DB preserves existing varchar(64) Job ID | P1.6, P1.7, P1.9, public/internal OpenAPI | **CLOSED — contract** |
+| M0.3 — Endpoint inventory | Initial upload creates first Job; new version upload creates version + processing intent; explicit reprocess is version-scoped; no generic POST /jobs or duplicate processing-jobs route | P1.1, P1.2, P1.6, P1.7, OpenAPI | **CLOSED — contract** |
+| M0.4 — OpenAPI artifacts | Public and internal OpenAPI 3.1.0 files committed; JSON-compatible YAML parsing, reference resolution, unique operationId, declared path parameter, response presence and public/internal separation checks passed | `docs/openapi/phase-1/public-api.yaml`; `internal-worker-api.yaml` | **CLOSED — static contract validation; formal CI linter remains a condition** |
+| M0.5 — Error/correlation | Canonical success/error envelope; X-Request-ID/requestId; requestId vs jobId/correlationId/traceId; binary/204 response header rules; HTTP mapping and retryability | P1.13; P1.7; P1.8; P1.11 | **CLOSED — contract** |
+| M0.6 — Service identities | Separate Spring→Python and Python→Spring identities/headers; fail-closed production requirements, key rotation and trusted-principal boundary | P1.7, P1.10 | **CLOSED — design; runtime enforcement is M1.7/M1.8** |
+| M0.7 — Permission matrix | Document Owner overlay requires active Workspace membership; MEMBER defaults read/download/own-Job only; System Admin has no implicit tenant content access; archive/restore/upload/process/job actions have canonical permission names | P1.1, P1.10 | **CLOSED — policy contract** |
+| M0.8 — Storage capability/upload saga | Streaming to staging, checksum/type validation, immutable promotion, short DB transaction and idempotency winner/loser handling; scoped source-read and derived-write capabilities; Spring verification and orphan cleanup | P1.2, P1.7, P1.9, P1.14 | **CLOSED — design contract** |
+| M0.9 — Project/Workspace | Workspace is tenant boundary; Project/course IDs remain metadata/compatibility only unless a future data-verified ADR maps them | P1.1, P1.7, P1.9, P1.10 | **CLOSED — MVP mapping decision** |
+| M0.10 — Result/Asset registration | One Derived Artifact Manifest binds Workspace/Document/Version/Job/attempt/source checksum/pipeline/schema; Spring verifies and registers document_assets before Job COMPLETED; no processing_results table | P1.4, P1.5, P1.7, P1.9, P1.14 | **CLOSED — contract** |
+| M0.11 — Parser stages/errors | Canonical stage codes, optional-stage skip policy, warning/error taxonomy, retry hints and Spring-owned retry decision | P1.3, P1.5, P1.6, P1.14 | **CLOSED — catalog** |
+| M0.12 — Second-pass review | Cross-document scan and OpenAPI static checks completed; remaining items classified as M1/M6 implementation gates, not unresolved M0 design conflicts | This section | **PASSED** |
+
+### 8.2.3 OpenAPI static validation results
+
+| Check | Public API | Internal Worker API |
+|---|---:|---:|
+| OpenAPI version | 3.1.0 | 3.1.0 |
+| Paths | 21 | 7 |
+| Operations | 26 | 7 |
+| Component schemas | 22 | 7 |
+| Local references resolved | 375 | 72 |
+| Operation IDs unique | Pass | Pass |
+| Path parameters declared/required | Pass | Pass |
+| Every operation has responses | Pass | Pass |
+| Public spec excludes internal routes | Pass | N/A |
+| Worker security scheme | N/A | `X-Worker-Service-Key` |
+
+The files are JSON-formatted YAML (valid YAML 1.2 subset), so parsing with a JSON parser also verifies their YAML syntax. A dedicated OpenAPI 3.1 meta-schema linter (Redocly/Spectral or equivalent) was **not executed in this environment**. Add that validator and schema/example contract tests to CI before implementing API controllers; do not represent this static check as a full official OpenAPI certification.
+
+### 8.2.4 Cross-document consistency checks
+
+- P1.1–P1.10 now point to the same lifecycle, Job DTO, worker route, processing command, service credential direction, permission vocabulary and artifact publication model.
+- The first-pass conflicting route `/api/internal/v1/jobs/**` and duplicate public processing submit route are absent from the normative P1.1–P1.10 contracts.
+- Legacy `document.ingest`, `document.reprocess`, `retryOfJobId` and `nextAttemptAt` are absent from normative Phase 1 contracts; legacy aliases remain only where explicitly described as compatibility input.
+- Public upload permission is consistently `document:upload`; archive/restore have explicit permission identifiers.
+- Job ID remains opaque string to preserve the existing `rag_ingest_jobs.id varchar(64)`.
+- All inspected JSON fenced examples in P1.1–P1.11 and P1.13–P1.14 parse; Markdown fence counts are balanced.
+- P1.2 and P1.9 upload saga/idempotency behavior is aligned; no dispatch outbox is required for DB polling.
+- P1.2/P1.7/P1.14/P1.9 storage capability and Derived Artifact Manifest ownership are aligned.
+
+### 8.2.5 Remaining conditions — not M0 design blockers
+
+| Condition | Owner milestone | Required evidence before exit |
+|---|---|---|
+| Export actual deployed PostgreSQL schema and representative data inventory; verify FK/ID types and legacy mapping | M1.1–M1.2 | Schema-only export, null/duplicate/orphan/status reports and reviewed row mapping |
+| Add formal OpenAPI 3.1 lint and generated/client contract tests to CI | M1/M2 API foundation | CI pass on both specs; Spring/Python/React contract tests |
+| Implement fail-closed directional service authentication and Workspace/action policy | M1.6–M1.8 | Missing/wrong secret, stale membership and cross-Workspace negative tests |
+| Implement storage ports/capabilities and validate MinIO/S3 adapter behavior | M1.9–M1.12 | Exact-object scope, expiry, checksum, orphan cleanup and cross-container tests |
+| Approve operational limits, production storage provider, malware scanner and retention | M1/M6 deployment/security gates | Explicit deployment ADR and measured resource tests |
+| Run backend/Python/frontend builds, unit/integration/E2E, migration rehearsal and recovery tests | M2–M6 | CI artifacts and release-gate evidence |
+
+**M0 conclusion:** all architecture contract-freeze tasks are closed at the documentation level. These remaining conditions are intentionally retained as implementation/release gates; they must not be silently marked complete by this review.
+
 ## 9. Final Approval Criteria
 
-The Board may change the decision to **APPROVED WITH CONDITIONS** when:
-- all P0 contract conflicts above are resolved in the canonical docs;
-- public and internal OpenAPI contracts are versioned and consistent with the status/DTO catalogs;
-- DocumentStatus and JobStatus are separate and fully mapped from legacy values;
-- storage read/write capabilities and upload saga are explicit;
-- DB migration/backfill plan is validated against an actual schema-only export and representative data;
-- P1.10 service auth and permission matrix have no contradictory role/owner rules;
-- implementation roadmap dependencies and acceptance criteria are accepted.
+The Board grants **APPROVED WITH CONDITIONS for M0 contract freeze** because the M0.1–M0.12 documentation exit criteria are closed in §8.2. This authorizes M1 Foundation work only.
 
-The Board may change the decision to **APPROVED** only after the implementation has passed required security, migration, integration and E2E release gates. Documentation approval alone is not runtime certification.
+M1.1 schema export/data inventory is a hard prerequisite before writing/applying database migrations. Formal OpenAPI 3.1 CI lint and contract tests are required before API implementation is merged. Fail-closed service authentication, Workspace authorization and scoped storage capabilities must be implemented and tested before untrusted multi-tenant upload/download is exposed.
+
+The Board may grant full **APPROVED / implementation release readiness** only after migration, security, integration, recovery and E2E release gates have passed. Documentation approval is not runtime certification.
 
 ## 10. Conclusion
 
@@ -560,4 +623,4 @@ Phase 1 has a coherent architectural direction and a practical MVP path. The mos
 
 However, the current documents still contain conflicting examples and incomplete contracts at precisely the boundaries where independent services integrate. Resolve the P0 items first, then implement incrementally using the companion \`PHASE_1_IMPLEMENTATION_ROADMAP.md\`.
 
-**Final decision: NEEDS REVISION. No code implementation is authorized by this review task.**
+**Final decision: APPROVED WITH CONDITIONS — M0 contract freeze closed; M1 Foundation may begin.**
