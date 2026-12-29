@@ -156,11 +156,9 @@ sequenceDiagram
   FE->>BE: multipart + JWT + Idempotency-Key
   BE->>AUTH: authorize document:upload
   AUTH-->>BE: allow
-  BE->>VAL: stream size/type/hash inspection
-  VAL-->>BE: validated metadata
-  BE->>ST: stream to unique quarantine/staging object
+  BE->>ST: stream to unique quarantine/staging object + count/hash
   ST-->>BE: staged ref + actual size/hash
-  BE->>VAL: verify signature/policy
+  BE->>VAL: inspect staged bytes/signature/policy
   VAL-->>BE: validated receipt
   BE->>ST: promote/copy to immutable version key
   ST-->>BE: opaque reference + verified checksum
@@ -349,6 +347,26 @@ Proposed document_versions storage fields:
 - storage_state: STAGED, AVAILABLE, DELETE_PENDING, DELETED, MISSING.
 
 Never store access/secret/session credentials, presigned URLs or absolute local paths as canonical references.
+
+### 5.7 Scoped worker storage capabilities
+
+Spring mints two distinct, short-lived capabilities for the current claimed Job:
+
+| Capability | Scope | Allowed operation | Explicitly denied |
+|---|---|---|---|
+| SourceReadCapability | Exact `workspaceId/documentId/documentVersionId/objectVersion` | GET/read exact original object | List, write, overwrite, delete, read another version |
+| DerivedWriteCapability | Exact `workspaceId/documentId/documentVersionId/jobId/attemptCount` derived prefix | Conditional PUT/create immutable derived objects and manifest | Read originals, list bucket, overwrite existing object, delete, access another Job/version |
+
+Initial policy defaults (proposed operational values; configurable by deployment):
+- Capability lifetime: 5 minutes, maximum 15 minutes.
+- Capability expiry cannot exceed the current Job lease expiry.
+- A valid heartbeat may mint a replacement capability for the same Job/attempt; it cannot widen scope.
+- Maximum object size, allowed media types and checksum requirements are attached to each write grant and rechecked by Spring after upload.
+- Capability is bound to authenticated Python worker identity and audience; it is not a user JWT or a general bucket credential.
+- Revoking/expiring the Job lease prevents completion and publication even if an already-issued object-store request remains usable until its short expiry. Unpublished objects are orphan-cleaned.
+- For Local adapter, use authenticated internal streaming endpoints with equivalent claims and limits; do not share absolute paths or bypass the port.
+- For S3-compatible adapters, use exact-object/prefix short-lived signed requests; never give Python bucket-admin or broad list/delete credentials.
+- Spring performs HEAD/metadata/checksum verification and registers assets. Python cannot create relational rows or choose arbitrary storage keys.
 
 ## 6. Download and Delete
 
