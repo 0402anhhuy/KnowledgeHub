@@ -899,7 +899,7 @@ All worker writes require jobId, attemptCount and leaseToken; Spring validates t
 {
   "workerId": "rag-worker-02",
   "capabilities": ["document.process:v1"],
-  "leaseSeconds": 90
+  "leaseSeconds": 60
 }
 ~~~
 
