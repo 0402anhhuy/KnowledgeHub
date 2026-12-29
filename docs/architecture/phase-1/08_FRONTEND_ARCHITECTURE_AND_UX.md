@@ -915,3 +915,8 @@ The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document li
 ## Document Lifecycle and Processing Projection Contract
 
 The Library treats `Document.status` as lifecycle only: `ACTIVE`, `ARCHIVED` or `DELETED`. Upload acceptance returns an ACTIVE Document, immutable Version and initial Job (normally QUEUED). Processing status, stage, progress, attempts, retry timing and safe error are read from the latest applicable Job for the selected version; they are not values of Document.status. Historical-version detail must query the Job/result lineage for that exact version. The UI must distinguish byte-transfer progress from Job progress and must not show upload as processed merely because transfer reached 100%. Retry creates a new Job and preserves the failed Job in history. React calls only public Spring APIs.
+
+
+## Canonical Error and Processing Stage Mapping
+
+The frontend consumes the public error envelope and `X-Request-ID` defined in [P1.13 — API Error & Correlation Contract](13_API_ERROR_AND_CORRELATION_CONTRACT.md). Display only safe `error.message`; preserve `requestId` for support telemetry; honor `Retry-After`; retry only when the server marks the operation retryable and idempotency rules permit it. Job stage and warning/error codes map through [P1.14 — Parser Stage & Error Catalog](14_PARSER_STAGE_AND_ERROR_CATALOG.md). The UI must not invent status enums or translate legacy `done`, `failed`, `needs_ocr` labels into Document.status.
