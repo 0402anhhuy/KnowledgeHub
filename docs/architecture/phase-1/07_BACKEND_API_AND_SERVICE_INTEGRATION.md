@@ -547,7 +547,7 @@ Do not add RabbitMQ/Kafka/Celery solely to satisfy a diagram. Revisit when queue
 
 - Protected routes require user access JWT.
 - Spring reloads active user/current role and derives Workspace membership from persisted records.
-- Use action permissions: document:read, document:create, document:update, document:download, document:archive, document:delete, job:read, job:cancel, job:retry.
+- Use action permissions: document:read, document:upload, document:update, document:download, document:archive, document:delete, job:read, job:cancel, job:retry.
 - Resolve resource → Workspace → membership role → action policy. Never trust caller-supplied Workspace ID without checking resource relationship.
 - Apply consistent 404 concealment for cross-Workspace IDs where policy requires non-disclosure.
 - Current RagWorkspaceAccess.requireReadAccess checks membership existence, not full role/action permission. Replace write-route use with explicit authorization and role/action tests.
@@ -573,7 +573,7 @@ Hardening: mTLS/workload identity or short-lived signed service JWT with audienc
 | Spring API-key filter fail-open when key empty | RagServiceApiKeyFilter continues chain if expected key is empty | Startup validation + reject internal calls if missing |
 | Python API key enforcement configurable | require_api_key and SecuritySettings | Production/staging cannot disable; deployment tests |
 | Internal Spring route authorization broad | P0.6 review notes /api/internal/** and some /api/rag/** are permitted at matcher layer | Explicit service auth per internal route |
-| Upload action uses read permission | AcademyDocumentController calls requireReadAccess | Require document:create |
+| Upload action uses read permission | AcademyDocumentController calls requireReadAccess | Require document:upload |
 | Forwarded identity headers cross service boundary | RagCallContext/principal headers | Authenticated channel and persisted scope validation |
 | Health routes unauthenticated | Python liveness/readiness routes | Private network/probe policy; no public gateway mapping |
 
@@ -594,7 +594,7 @@ sequenceDiagram
   participant PY as Python Worker
   User->>FE: Select file
   FE->>BE: POST multipart + JWT + Idempotency-Key + X-Request-ID
-  BE->>BE: Validate JWT, Workspace and document:create
+  BE->>BE: Validate JWT, Workspace and document:upload
   BE->>BE: Validate size, extension and detected media type
   BE->>OBJ: Store immutable source object
   OBJ-->>BE: Object reference + checksum
@@ -723,7 +723,7 @@ Keep these separate:
 
 1. Fail closed when Spring/Python service-auth configuration is missing.
 2. Restrict internal routes and health probes to private network / worker identity.
-3. Replace upload requireReadAccess with document:create.
+3. Replace upload requireReadAccess with document:upload.
 4. Add request ID propagation and standard public error mapper.
 5. Freeze public/internal OpenAPI contracts and enum mapping.
 6. Add contract tests for legacy and target endpoints.
@@ -792,7 +792,7 @@ Keep these separate:
 - [ ] Cross-Workspace Document, Version, Asset and Job IDs cannot be read or mutated.
 - [ ] Worker cannot claim a Job outside allowed capabilities/pool.
 - [ ] Stale lease/wrong attempt callbacks are rejected.
-- [ ] Upload requires document:create, not document:read.
+- [ ] Upload requires document:upload, not document:read.
 - [ ] No public response includes local paths, object keys, credentials or stack traces.
 
 ### 16.3 Reliability and consistency
