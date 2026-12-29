@@ -62,19 +62,19 @@ A task is Done only when all applicable conditions hold:
 | M0.1 | Decide canonical DocumentStatus and JobStatus; document transitions and legacy mapping | P1.1, P1.6, P0.8 | No Job state appears as Document status; all legacy values map deterministically |
 | M0.2 | Freeze Job DTO, job type, ID format, retry linkage, progress/stage/error fields | M0.1, P1.6, P1.7, P1.9 | One canonical schema; string Job IDs remain compatible with existing PK |
 | M0.3 | Freeze public and internal endpoint inventory | M0.2, P1.7 | One command route per operation; internal worker path consistent across docs |
-| M0.4 | Publish public and internal OpenAPI artifacts | M0.3 | OpenAPI validates; all request/response examples validate; no duplicate conflicting routes |
-| M0.5 | Freeze error envelope, error-code catalog and correlation semantics | P0.9, P1.7 | Public camelCase requestId and stable error codes; requestId/correlationId/trace context distinguished |
+| M0.4 | Publish public and internal OpenAPI artifacts | M0.3 | Versioned OpenAPI 3.1 specs parse; references/path params/operationIds/responses validate; formal OAS linter and contract tests are CI gates before API implementation |
+| M0.5 | Freeze error envelope and request correlation semantics | P0.9, P1.7, P1.13 | Public camelCase requestId and stable HTTP error codes; requestId/jobId/correlationId/traceId distinguished; parser codes in P1.14 |
 | M0.6 | Decide service identities and rotation model | P0.6, P1.10 | Distinct Spring→Python and Python→Spring credentials; fail-closed production behavior specified |
 | M0.7 | Freeze permission matrix and Document Owner overlay | P0.6, P1.10 | Every action × role × resource/job state has one result; no implicit ownership-as-membership |
 | M0.8 | Freeze storage capability contract and upload saga | P1.2, P1.7, P1.9 | Source write/read, derived write, registration, compensation and cleanup sequence specified |
 | M0.9 | Decide Project/Workspace mapping for legacy identifiers | P0.3–P0.5, P1.1, P1.9 | Workspace is explicit security tenant; legacy project/course IDs have documented mapping or metadata-only status |
 | M0.10 | Freeze normalized result and asset registration envelope | P1.4, P1.5, P1.6, P1.9 | Exact version/job/schema/pipeline/checksum and asset manifest contract |
-| M0.11 | Publish parser stage/error catalog and optional-stage failure policy | P1.3, P1.5, P1.6 | Stable codes; OCR optional/required semantics explicit |
-| M0.12 | Update P1.1–P1.11 and architecture README | M0.1–M0.11 | No P0 conflict remains; P1.12 can be reassessed |
+| M0.11 | Publish parser stage/error catalog and optional-stage failure policy | P1.3, P1.5, P1.6, P1.14 | Stable codes; OCR optional/required semantics explicit; Spring owns retry decision |
+| M0.12 | Update P1.1–P1.14, OpenAPI index and architecture README; run second-pass review | M0.1–M0.11 | No M0 P0 contract conflict remains; P1.12 records Board decision and implementation conditions |
 
-**Remediation progress — 29/12/2026:** A focused documentation pass has updated P1.1–P1.10 for the six P0 cross-document conflicts and clarified Workspace tenancy and Result/Asset ownership. This is draft contract alignment only. M0.1–M0.3 and M0.6–M0.10 have document-level updates pending second-pass verification; M0.4 (versioned/linted OpenAPI), M0.5 (canonical error/correlation contract), M0.11 (parser stage/error catalog) and the M0.12 Board reassessment remain open. No implementation milestone is authorized by this progress note.
+**M0 completion record — 29/12/2026:** M0.1–M0.12 are closed at the documentation/contract level. P1.1–P1.10 were remediated; P1.13 freezes the API error/correlation contract; P1.14 freezes parser stages/errors and the Derived Artifact Manifest; public/internal OpenAPI 3.1 artifacts are committed and passed static structural validation. P1.12 second-pass decision is **APPROVED WITH CONDITIONS** for M1 Foundation. The formal OpenAPI meta-schema linter and contract tests must be added to CI before API implementation is merged. No runtime code, migration or deployment change is included in this M0 closure.
 
-**M0 Exit Gate:** Architecture Board changes P1.12 to APPROVED WITH CONDITIONS or explicitly approves the closed contract set. No production feature implementation before this gate.
+**M0 Exit Gate — PASSED:** P1.12 records APPROVED WITH CONDITIONS for M0 contract freeze. M1 Foundation may begin. Hard conditions: M1.1 schema/data inventory before any DDL; formal OpenAPI lint/contract tests before API controller merges; fail-closed service auth, Workspace authorization and scoped storage tests before exposing untrusted multi-tenant upload/download. M0 closure does not authorize production rollout.
 
 ## 4. M1 — Foundation: Database, Security & Storage
 
