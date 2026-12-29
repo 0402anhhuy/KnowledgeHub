@@ -394,11 +394,12 @@ Illustrative internal payload (not a public browser request):
     "languageHints": ["vi", "en"],
     "processingProfile": "balanced"
   },
-  "correlationId": "request-id"
+  "originRequestId": "a7e0f3b2-7c11-4c9b-8b4c-88c71d80f3b2",
+  "correlationId": "job-opaque-id"
 }
 ~~~
 
-The worker must resolve source access through a scoped internal capability. Never trust a client-supplied object key/path or expose the internal payload envelope to the frontend. `correlationId` in this payload is the originating request correlation reference; each worker HTTP callback still carries its own `X-Request-ID` as defined by P1.13.
+The worker must resolve source access through a scoped internal capability. Never trust a client-supplied object key/path or expose the internal payload envelope to the frontend. `originRequestId` records the accepted upload/reprocess request for audit; `correlationId` is the durable Job correlation key in this single-Job MVP (equal to Job ID). Each worker HTTP callback still carries its own `X-Request-ID` as defined by P1.13.
 
 ## 6. Backend Responsibilities — Spring Boot
 
