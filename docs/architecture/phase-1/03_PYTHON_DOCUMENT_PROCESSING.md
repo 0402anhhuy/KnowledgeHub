@@ -544,6 +544,8 @@ Module ownership:
 
 ### 9.1 Stable error taxonomy
 
+The canonical cross-service stage and error code vocabulary is defined in [P1.14 — Parser Stage & Error Catalog](14_PARSER_STAGE_AND_ERROR_CATALOG.md). Parser adapters MUST map library-specific exceptions to those stable codes. Python may retain snake_case internally but wire values use canonical SCREAMING_SNAKE_CASE.
+
 | Code | Category | Retryable? | Typical handling |
 |---|---|---:|---|
 | `SOURCE_NOT_FOUND` | Source | No | Mark attempt failed; verify version/storage reference. |
@@ -624,7 +626,7 @@ Target worker flow:
 6. Replace document-version chunks idempotently and update BM25/vector indexes.
 7. Mark job/document state through backend adapter only after required stages complete.
 
-The P1.3 design intentionally separates **processing result ready** from **document searchable/ready**. A parsed result may exist even if embedding/indexing fails; the job model should expose stage-specific progress or child-stage outcome without conflating parse success with searchable status. The exact public status mapping is an API-contract decision to reconcile with P1.1/P1.2 and Phase 0 job states.
+The P1.3 design intentionally separates **processing result ready** from **document searchable/ready**. A parsed result may exist even if embedding/indexing fails; the job model exposes stage-specific progress or stage outcome without conflating parse success with searchable status. Canonical stage codes and the rule for required versus optional stages are defined in P1.14; Job status and Document lifecycle remain separate.
 
 ## 11. Testing Strategy
 
@@ -723,7 +725,7 @@ Maintain synthetic, non-sensitive fixtures for:
 2. Will OCR be enabled in the first release, and what CPU/memory budget is available?
 3. Which normalized blocks/assets are required for the first React preview and citation UX?
 4. Should processing artifacts be stored in the same object-storage provider as originals or a separate derived-artifact namespace?
-5. What is the canonical mapping between processing-stage outcomes and existing DocumentStatus/JobStatus values?
+5. **Resolved by P1.1/P1.6/P1.14:** Document status is lifecycle only (`ACTIVE | ARCHIVED | DELETED`); Job status is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; processing stage is a separate catalog and processing outcome is projected from the Job.
 6. Which parser operations must run in a separate process/container from the initial release?
 
 ---
