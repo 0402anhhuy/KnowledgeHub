@@ -163,6 +163,51 @@ flowchart LR
 - Python receives scoped capabilities to read the exact DocumentVersion and write derived artifacts; it does not receive broad object-store credentials.
 - Frontend never receives internal object keys, lease tokens, provider credentials or worker endpoint URLs.
 
+### 3.4 Sequence diagram — submit, claim, execute and complete
+
+~~~mermaid
+sequenceDiagram
+  autonumber
+  actor User
+  participant FE as React
+  participant Spring as Spring Job API
+  participant DB as PostgreSQL
+  participant Worker as Python Worker
+  participant Store as Source / Derived Storage
+
+  User->>FE: Upload accepted / request processing
+  FE->>Spring: POST processing-jobs + Idempotency-Key
+  Spring->>Spring: Authorize workspace and document version
+  Spring->>Store: Verify durable source reference
+  Spring->>DB: Create Job (QUEUED) + event
+  DB-->>Spring: Commit
+  Spring-->>FE: 202 Accepted (jobId, statusUrl)
+  FE->>Spring: GET /jobs/{jobId}
+  Spring->>DB: Read status/progress
+  DB-->>Spring: QUEUED
+  Spring-->>FE: QUEUED
+  Worker->>Spring: POST /internal/jobs/claim
+  Spring->>DB: Atomic claim + lease token + attempt
+  DB-->>Spring: Claimed Job
+  Spring-->>Worker: Job envelope + scoped source capability
+  Worker->>Store: Read immutable DocumentVersion
+  Worker->>Worker: Parse / OCR / layout / normalize / index
+  loop While processing
+    Worker->>Spring: Heartbeat (lease token)
+    Spring->>DB: Extend lease if token current
+    Worker->>Spring: Progress milestone
+    Spring->>DB: Persist stage/progress if token current
+  end
+  Worker->>Store: Persist normalized result and asset manifest
+  Worker->>Spring: Complete (result refs + lease token)
+  Spring->>Store: Verify result/asset references
+  Spring->>DB: Mark COMPLETED + append event
+  DB-->>Spring: Commit
+  Spring-->>Worker: Completion accepted
+  FE->>Spring: GET /jobs/{jobId}
+  Spring-->>FE: COMPLETED + result summary
+~~~ 
+
 ## 4. Job Lifecycle and State Machine
 
 ### 4.1 Canonical statuses
