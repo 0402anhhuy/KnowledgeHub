@@ -305,6 +305,7 @@ Add:
 | `lease_token_hash` | varchar(128) | NULL | Fencing token hash; never return to browser |
 | `lease_expires_at` | timestamptz | NULL | Claim expiry |
 | `cancel_requested_at` | timestamptz | NULL | Cooperative cancellation intent |
+| `idempotency_operation` | varchar(40) | NULL for legacy rows | UPLOAD_INITIAL, UPLOAD_VERSION, REPROCESS or RETRY |
 | `idempotency_key_hash` | varchar(128) | NULL for legacy rows | Hashed client operation key |
 | `request_fingerprint` | char(64) | NULL for legacy rows | Normalized request fingerprint |
 | `requested_by` | uuid | NULL for legacy/system jobs | Requesting user |
@@ -328,7 +329,7 @@ New-job integrity:
 - FK `document_version_id -> document_versions.id` for document processing.
 - FK `requested_by -> users.id` (nullable for system-created jobs).
 - FK `replay_of_job_id -> rag_ingest_jobs.id` (nullable).
-- Unique idempotency scope on `(workspace_id, requested_by, job_type, idempotency_key_hash)` for non-null key hashes. Use a partial unique index for new idempotent jobs; legacy rows with NULL values remain valid.
+- Unique idempotency scope on `(workspace_id, requested_by, idempotency_operation, idempotency_key_hash)` for non-null key hashes. Use a partial unique index for new idempotent jobs; legacy rows with NULL values remain valid.
 - Validate that document_id, document_version_id and workspace_id all describe the same persisted Document/Version before accepting or completing a Job.
 
 The current `source_path` remains legacy-only. The worker must resolve the source by exact `document_version_id` through an authorized short-lived read capability; it must not load “latest version” or rely on a container-local absolute path.
@@ -514,7 +515,7 @@ Avoid speculative GIN indexes on every JSONB column. Add a GIN or expression ind
 
 The intended uniqueness scope is:
 
-`(workspace_id, requested_by, job_type, idempotency_key_hash)`
+`(workspace_id, requested_by, idempotency_operation, idempotency_key_hash)`
 
 Apply only when the key hash is not NULL. For service/system operations, use a non-null service principal identity or an explicit actor scope; do not rely on nullable columns in a normal unique constraint because PostgreSQL treats NULL values as distinct by default.
 
@@ -544,19 +545,15 @@ Soft deletion is not a foreign-key action. It is a state transition and retentio
 
 Never hold a PostgreSQL transaction open while streaming a large upload or waiting for Python.
 
-1. Authenticate and authorize the caller for the target Workspace and document-create permission.
-2. Stream bytes to a private staging/object-storage key while computing SHA-256 and enforcing byte limits.
-3. Validate detected media type/signature, extension, size and file policy.
-4. Begin a short Spring DB transaction:
-   - reserve/verify idempotency key and request fingerprint;
-   - create or resolve the logical Document;
-   - create immutable DocumentVersion;
-   - update `documents.current_version_id` under row lock;
-   - create `rag_ingest_jobs` row bound to the exact version and Workspace;
-   - write the required audit/outbox intent.
-5. Commit and return 202 only after the source object is durable and the relational acceptance is committed.
-6. If DB commit fails, schedule/perform compensating deletion of the staged object. If cleanup cannot complete, persist a reconciliation record.
-7. If worker dispatch/polling is unavailable after commit, keep the Job QUEUED; database polling/recovery must discover it.
+1. Authenticate and authorize the caller for the target Workspace with `document:upload` or `document:update`.
+2. Allocate a server-generated uploadId and stream bytes to a private staging/quarantine key while computing actual SHA-256 and enforcing byte limits.
+3. Validate detected media type/signature, extension, size, archive structure and file policy; reject before acceptance.
+4. Promote/copy the validated object to a unique immutable version key. Do not expose this key to the client.
+5. Begin a short Spring DB transaction: create/resolve Document, create immutable DocumentVersion, update `documents.current_version_id` under row lock, create `rag_ingest_jobs` with `idempotency_operation`, hashed Idempotency-Key, request fingerprint and exact version/workspace binding, and persist required audit/cleanup intent.
+6. Commit and return 202 only after source durability and Document + Version + Job acceptance are committed.
+7. If a concurrent same-key request wins the unique constraint, roll back the losing transaction, load the winning Job and compare fingerprints: same fingerprint returns the original accepted resource; different fingerprint returns 409. Clean the losing staged/promoted object.
+8. If DB commit fails after object promotion, attempt idempotent compensation and rely on a bounded orphan sweeper over unreferenced uploadId-tagged objects for crash cases. Do not keep a DB transaction open during file streaming.
+9. If worker polling is unavailable after commit, keep the Job QUEUED; database polling/recovery must discover it. Do not create a dispatch outbox solely for DB polling; outbox_events is for durable cleanup/integration intents.
 
 A transfer reaching 100% is not equivalent to accepted processing. A 202 response is returned only after Document + Version + Job are durably committed.
 
