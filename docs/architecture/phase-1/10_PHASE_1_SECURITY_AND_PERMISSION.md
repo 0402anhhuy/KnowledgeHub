@@ -706,18 +706,18 @@ For each role and each action READ, UPLOAD, UPDATE, DELETE, DOWNLOAD, PROCESS, M
 - [ ] Preview object URLs are revoked on cleanup.
 - [ ] No token, storage key, lease proof or service credential is written to logs/localStorage.
 
-## 13. Open Decisions
+## 13. Security Policy Decisions and Controlled Revisit
 
-| ID | Question | Recommended default |
+| ID | Policy decision (default frozen for Phase 1) | Revisit condition |
 |---|---|---|
-| SEC-01 | Should MEMBER be allowed to upload? | No in initial Phase 1; read/download only |
-| SEC-02 | Should Document Owner be allowed to delete/process their own Document? | Yes only while active Workspace membership remains and no retention lock applies; Workspace Admin can override |
-| SEC-03 | Does System Admin need tenant-content support access? | No implicit access; explicit time-bound break-glass with audit |
-| SEC-04 | Is antivirus/malware scanning available? | Treat as optional integration until provider selected; parser isolation and limits are mandatory regardless |
-| SEC-05 | Which file formats are allowed for inline preview? | Strict allowlist; attachment download by default |
-| SEC-06 | What is the production service-auth mechanism? | Distinct high-entropy keys for MVP; mTLS/workload identity preferred |
-| SEC-07 | When will HttpOnly cookie auth replace localStorage tokens? | Separate migration after CSRF/CORS/session design |
-| SEC-08 | What is the Workspace membership revocation policy for active Jobs? | Stop new claims; request cancellation; reject result publication if caller loses required scope, unless a separately authorized system job policy applies |
+| SEC-01 | MEMBER upload is denied in initial Phase 1; read/download and own-Job visibility only | Product change requires explicit permission ADR and matrix/test update |
+| SEC-02 | Document Owner may update-version/delete/process own Document only while active Workspace membership remains and no retention lock applies; Workspace Admin can override | Change to owner overlay requires explicit policy ADR |
+| SEC-03 | System Admin has no implicit tenant-content access; time-bound, reason-bound break-glass with audit is required | Support workflow must be approved before any tenant content access is implemented |
+| SEC-04 | Malware scanner is optional until provider selected; quarantine, parser isolation and resource limits remain mandatory | Scanner provider selection is a deployment/security decision; never claim malware-free without it |
+| SEC-05 | Inline preview uses strict allowlist; attachment download is default | Any new inline format requires content-safety review |
+| SEC-06 | MVP uses distinct high-entropy directional keys; mTLS/workload identity preferred later | Rotation, key storage and deployment configuration must be validated in M1 |
+| SEC-07 | Existing token storage is retained for compatibility; HttpOnly cookie migration is outside Phase 1 contract freeze | Revisit only with CSRF/CORS/session migration design |
+| SEC-08 | Membership revocation blocks new claims for user-scoped Jobs, requests cancellation of active work, and rejects result publication unless an explicitly authorized system policy permits completion | System-owned maintenance jobs require a separate service principal and audit policy |
 
 ## 14. Final Security Decision
 
