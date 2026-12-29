@@ -434,7 +434,8 @@ Append-only history for meaningful lifecycle and stage events.
 | `attempt_number` | integer | NULL | Attempt snapshot |
 | `actor_type` | varchar(20) | NOT NULL | USER, SYSTEM, WORKER |
 | `worker_id` | varchar(120) | NULL | Internal worker identity; never public |
-| `correlation_id` | varchar(100) | NULL | Request/trace correlation |
+| `request_id` | uuid | NULL | Per-HTTP request identifier (P1.13) |
+| `correlation_id` | varchar(100) | NULL | Optional multi-Job workflow/batch correlation; not requestId or traceId |
 | `safe_metadata` | jsonb | NOT NULL DEFAULT '{}' | Bounded safe metadata; no secrets or file content |
 | `occurred_at` | timestamptz | NOT NULL | Event time |
 
