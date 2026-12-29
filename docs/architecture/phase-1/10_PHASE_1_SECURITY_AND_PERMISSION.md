@@ -143,11 +143,13 @@ Workspace is the security/tenant boundary. Project/course identifiers do not gra
 | `document:upload` | Create a logical Document and upload its first source version |
 | `document:update` | Update allowed metadata; add a new source version where policy permits |
 | `document:delete` | Soft-delete Document and request cleanup |
+| `document:archive` | Archive an active Document |
+| `document:restore` | Restore an archived Document before purge |
 | `document:download` | Download original source or authorized derived asset |
 | `document:process` | Submit/reprocess a version, cancel/retry eligible processing |
 | `document:manage` | Manage Workspace-level Document policy, retention, membership and privileged operations; not ordinary metadata editing |
 
-Canonical permission identifiers for Phase 1 are `document:read`, `document:upload`, `document:update`, `document:delete`, `document:download`, `document:process`, `document:manage`, `job:read`, `job:cancel` and `job:retry`. Upload is not named `document:create`; the action is `document:upload`. Do not infer PROCESS from READ.
+Canonical permission identifiers for Phase 1 are `document:read`, `document:upload`, `document:update`, `document:archive`, `document:restore`, `document:delete`, `document:download`, `document:process`, `document:manage`, `job:read`, `job:cancel` and `job:retry`. Upload is not named `document:create`; the action is `document:upload`. Do not infer PROCESS from READ.
 
 ### 3.4 Permission Matrix
 
@@ -256,7 +258,8 @@ All Phase 1 public APIs are Spring Boot routes protected by user access JWT, fol
 | Create/upload | `POST /api/v1/workspaces/{workspaceId}/documents` | UPLOAD | Workspace Admin/Editor; quota; multipart/file validation |
 | Update metadata | `PATCH /api/v1/documents/{documentId}` | UPDATE | Allowlist fields; optimistic version/If-Match |
 | Add version | `POST /api/v1/documents/{documentId}/versions` | UPDATE | Active Document; exact parent Workspace; new immutable version |
-| Archive/restore | P1.1 Document lifecycle routes | UPDATE or MANAGE per policy | State transition; audit |
+| Archive | `POST /api/v1/documents/{documentId}/archive` | `document:archive` | Active Document; audit |
+| Restore | `POST /api/v1/documents/{documentId}/restore` | `document:restore` | Archived and not purged; audit |
 | Soft delete | `DELETE /api/v1/documents/{documentId}` | DELETE | Retention/legal hold; cancel active processing; durable cleanup intent |
 | Download current | `GET /api/v1/documents/{documentId}/download` | DOWNLOAD | Authorize Document before resolving current version |
 | Download exact version | `GET /api/v1/documents/{documentId}/versions/{versionId}/download` | DOWNLOAD | Verify version belongs to Document |
