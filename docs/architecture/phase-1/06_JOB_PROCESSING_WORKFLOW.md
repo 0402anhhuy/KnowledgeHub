@@ -976,9 +976,9 @@ Stage values MUST use the canonical catalog in [P1.14 — Parser Stage & Error C
 {
   "attemptCount": 1,
   "leaseToken": "opaque-secret-token",
-  "stage": "ocr_layout_assets",
+  "stage": "OCR",
   "errorCode": "OCR_PROVIDER_UNAVAILABLE",
-  "safeMessage": "Document processing provider is temporarily unavailable.",
+  "messageCode": "OCR_PROVIDER_TEMPORARILY_UNAVAILABLE",
   "retryableHint": true,
   "retryAfterSeconds": 10,
   "diagnosticRef": "opaque-protected-diagnostic-reference"
