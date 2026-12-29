@@ -72,6 +72,8 @@ A task is Done only when all applicable conditions hold:
 | M0.11 | Publish parser stage/error catalog and optional-stage failure policy | P1.3, P1.5, P1.6 | Stable codes; OCR optional/required semantics explicit |
 | M0.12 | Update P1.1–P1.11 and architecture README | M0.1–M0.11 | No P0 conflict remains; P1.12 can be reassessed |
 
+**Remediation progress — 29/12/2026:** A focused documentation pass has updated P1.1–P1.10 for the six P0 cross-document conflicts and clarified Workspace tenancy and Result/Asset ownership. This is draft contract alignment only. M0.1–M0.3 and M0.6–M0.10 have document-level updates pending second-pass verification; M0.4 (versioned/linted OpenAPI), M0.5 (canonical error/correlation contract), M0.11 (parser stage/error catalog) and the M0.12 Board reassessment remain open. No implementation milestone is authorized by this progress note.
+
 **M0 Exit Gate:** Architecture Board changes P1.12 to APPROVED WITH CONDITIONS or explicitly approves the closed contract set. No production feature implementation before this gate.
 
 ## 4. M1 — Foundation: Database, Security & Storage
