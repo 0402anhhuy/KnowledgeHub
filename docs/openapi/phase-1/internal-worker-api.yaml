@@ -1472,85 +1472,28 @@
       "CompleteRequest": {
         "allOf": [
           {
-            "type": "object",
-            "required": [
-              "leaseToken",
-              "attemptCount"
-            ],
-            "properties": {
-              "leaseToken": {
-                "type": "string",
-                "minLength": 16
-              },
-              "attemptCount": {
-                "type": "integer",
-                "minimum": 1
-              }
-            }
+            "$ref": "#/components/schemas/LeaseRequest"
           },
           {
             "type": "object",
             "required": [
               "documentVersionId",
-              "normalizedDocument",
-              "assetsManifest"
+              "manifestRef",
+              "manifestChecksumSha256"
             ],
             "properties": {
               "documentVersionId": {
                 "type": "string",
                 "format": "uuid"
               },
-              "normalizedDocument": {
-                "type": "object",
-                "required": [
-                  "assetId",
-                  "schemaVersion",
-                  "pipelineVersion",
-                  "checksumSha256"
-                ],
-                "properties": {
-                  "assetId": {
-                    "type": "string"
-                  },
-                  "schemaVersion": {
-                    "type": "string"
-                  },
-                  "pipelineVersion": {
-                    "type": "string"
-                  },
-                  "checksumSha256": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  }
-                }
+              "manifestRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
               },
-              "assetsManifest": {
-                "type": "object",
-                "required": [
-                  "objectId",
-                  "assetCount"
-                ],
-                "properties": {
-                  "objectId": {
-                    "type": "string"
-                  },
-                  "assetCount": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                }
-              },
-              "chunkSummary": {
-                "type": "object",
-                "properties": {
-                  "chunkCount": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "chunkerVersion": {
-                    "type": "string"
-                  }
-                }
+              "manifestChecksumSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
               }
             }
           }
@@ -1559,36 +1502,19 @@
       "FailRequest": {
         "allOf": [
           {
-            "type": "object",
-            "required": [
-              "leaseToken",
-              "attemptCount"
-            ],
-            "properties": {
-              "leaseToken": {
-                "type": "string",
-                "minLength": 16
-              },
-              "attemptCount": {
-                "type": "integer",
-                "minimum": 1
-              }
-            }
+            "$ref": "#/components/schemas/LeaseRequest"
           },
           {
             "type": "object",
             "required": [
               "errorCode",
-              "retryable"
+              "retryableHint"
             ],
             "properties": {
               "errorCode": {
                 "type": "string"
               },
-              "messageCode": {
-                "type": "string"
-              },
-              "retryable": {
+              "retryableHint": {
                 "type": "boolean"
               },
               "stage": {
