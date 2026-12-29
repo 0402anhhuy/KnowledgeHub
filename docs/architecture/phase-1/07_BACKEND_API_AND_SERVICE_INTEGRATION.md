@@ -301,6 +301,12 @@ Claim response (204 if no work; otherwise 200):
     "readCapability": "short-lived-scoped-capability",
     "expiresAt": "2026-12-29T04:15:00Z"
   },
+  "derivedWriteCapability": {
+    "capability": "short-lived-job-scoped-write-capability",
+    "expiresAt": "2026-12-29T04:15:00Z",
+    "maxObjectBytes": 52428800,
+    "allowedMediaTypes": ["application/json", "image/png", "image/jpeg"]
+  },
   "options": {
     "ocrMode": "auto",
     "extractAssets": true
@@ -511,7 +517,7 @@ Every response includes X-Request-ID; JSON errors repeat it as requestId. Python
 
 Required for initial upload, new version, processing request and explicit retry.
 
-Persist an idempotency record in PostgreSQL with principal, Workspace, operation, key hash, request fingerprint, resource/Job ID, response status and expiry. Unique key: (principalId, workspaceId, operation, idempotencyKeyHash).
+Persist the idempotency tuple on the durable `rag_ingest_jobs` row: `workspaceId`, `requestedBy`, `idempotencyOperation`, `idempotencyKeyHash`, request fingerprint and resulting resource/Job IDs. Unique key: `(workspaceId, requestedBy, idempotencyOperation, idempotencyKeyHash)`. The operation is one of `UPLOAD_INITIAL`, `UPLOAD_VERSION`, `REPROCESS`, `RETRY`. It is committed with the Job after streaming/checksum; a concurrent loser reloads the winner and compares the final fingerprint. No extra upload-intent table is required for MVP.
 
 Same key + same fingerprint returns the original resource/Job response. Same key + different fingerprint returns 409. Never store raw keys or file contents; fingerprint includes stable metadata and server-computed checksum.
 
