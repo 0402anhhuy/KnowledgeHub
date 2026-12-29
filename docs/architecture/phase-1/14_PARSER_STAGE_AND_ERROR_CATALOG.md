@@ -90,6 +90,7 @@ Error codes are grouped by class. `Retry` describes the default policy, not an u
 | SOURCE_ACCESS_DENIED | permanent/security | no | Scoped capability or Workspace scope does not authorize this object |
 | SOURCE_CHECKSUM_MISMATCH | permanent/integrity | no | Retrieved bytes differ from immutable version checksum |
 | RESOURCE_LIMIT_EXCEEDED | permanent/policy | no | Size/page/sheet/slide/archive/CPU/memory/disk/deadline quota exceeded |
+| EXTERNAL_PROCESSING_NOT_ALLOWED | permanent/policy | no | Workspace/platform policy forbids sending document content to an external processing provider; do not call that provider |
 | NO_EXTRACTABLE_CONTENT | permanent/content | no | No text, structure or supported assets found after allowed extraction |
 
 ### 4.2 Parser and normalization errors
@@ -142,6 +143,8 @@ Error codes are grouped by class. `Retry` describes the default policy, not an u
 | SOURCE_CHECKSUM_MISMATCH | SOURCE_CHECKSUM_MISMATCH |
 | AUTH_ERROR | Internal service-auth failure; not a parser error |
 | CANCELLED | PROCESSING_CANCELLED when worker confirms cancellation |
+| FILE_TYPE_MISMATCH | MIME_SIGNATURE_MISMATCH |
+| EXTERNAL_PROCESSING_NOT_ALLOWED | EXTERNAL_PROCESSING_NOT_ALLOWED |
 | generic parser exception | PARSER_CRASHED or INTERNAL_PROCESSING_ERROR after classification; never expose raw text |
 
 ## 5. Warning and skip codes
