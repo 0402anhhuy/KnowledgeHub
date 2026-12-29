@@ -84,7 +84,8 @@
                   "leaseSeconds": {
                     "type": "integer",
                     "minimum": 15,
-                    "maximum": 300
+                    "maximum": 300,
+                    "default": 60
                   }
                 }
               }
