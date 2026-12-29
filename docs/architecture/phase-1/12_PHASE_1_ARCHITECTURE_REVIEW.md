@@ -1,0 +1,539 @@
+# P1.12 — PHASE 1 ARCHITECTURE REVIEW & IMPLEMENTATION READINESS
+
+> **Architecture Review Board decision: NEEDS REVISION**
+> **Branch:** \`feature/phase-1-document-management\`
+> **Review scope:** P1.1–P1.11, Phase 0 architecture baseline P0.1–P0.10, current source observations explicitly carried by those documents.
+> **Change scope:** Review and roadmap documentation only. No runtime code, migration, dependency, Docker configuration or test suite is changed.
+> **Evidence boundary:** This is a cross-document architecture review based on the checked-in design documents and their recorded focused source inspections. It is not a fresh exhaustive source audit, deployed PostgreSQL catalog inspection, build, security test or runtime validation.
+
+## 1. Executive Decision
+
+### 1.1 Decision
+
+<badge color="danger">NEEDS REVISION</badge>
+
+The Phase 1 design is directionally sound and has a feasible implementation path, but it is **not yet a single executable contract**. Several important contracts differ between documents: Job API routes and DTOs, Document versus Job states, internal worker authentication, result/asset persistence, and the existing legacy Job model. Implementing immediately would force developers to choose between conflicting documents and risk incompatible Spring, Python and React implementations.
+
+This is not a rejection of the architecture. It is a request to close a finite set of contract and migration decisions before feature implementation.
+
+### 1.2 What is approved in principle
+
+- Spring Boot remains the authority for public identity, Workspace membership, Document metadata/lifecycle, versions, authorization and durable Job state.
+- PostgreSQL remains the relational source of truth and MVP database-backed Job queue.
+- Python executes parsing/OCR/layout/normalization and reports version-scoped results; it does not own business Document or Job state.
+- React calls Spring public APIs only.
+- Original binaries and derived artifacts live in private object storage; relational rows hold metadata and opaque references.
+- DocumentVersion is immutable; every processing execution binds to an exact version.
+- At-least-once worker execution, idempotent effects, retry, cancellation, lease fencing and reconciliation are required.
+- Reuse existing Workspace, WorkspaceMember, Document and RagIngestJob data; do not create duplicate Workspace/Member/Document/ProcessingJob tables.
+- No broker is required for MVP. Do not add Redis/RabbitMQ/Kafka without measured need.
+- Keep legacy endpoints as compatibility adapters until consumers are migrated.
+- Security is enforced by Spring and resource-derived Workspace authorization; frontend permission state is advisory only.
+
+### 1.3 Review summary
+
+| Dimension | Result | Explanation |
+|---|---|---|
+| Domain boundaries | **Conditionally sound** | Ownership direction is consistent, but Document/Version/Job/result aggregate boundaries need a few explicit decisions. |
+| Data ownership | **Conditionally sound** | PostgreSQL/Object Storage/Python ownership is broadly consistent; result catalog and asset registration need one contract. |
+| Database design | **Needs contract freeze** | Reuse strategy is good; FK/backfill/legacy job and status mapping need implementation-ready detail. |
+| Service communication | **Needs revision** | Competing internal route paths, worker DTO field names and job type names exist. |
+| Document/Job lifecycle | **Needs revision** | P1.7 upload example assigns Job state QUEUED to Document.status, contrary to separate state machines. |
+| Authentication | **Needs revision** | P1.10 calls for distinct service credentials; P1.7 describes one X-API-Key in both directions. |
+| Authorization | **Conditionally sound** | P1.10 matrix is conservative; owner overlay and own-Job access need deterministic policy rules. |
+| Frontend alignment | **Conditionally sound** | UI routes and concepts fit; API DTO/status/error mapping cannot be implemented reliably until contracts are frozen. |
+| Testing/deployment | **Conditionally sound** | Good plan; proposed tools/storage/migration runner are not installed and are not release evidence. |
+| Implementation feasibility | **Feasible after blockers** | Incremental implementation can preserve current app; avoid a big-bang rewrite. |
+
+## 2. Review Method and Phase 0 Alignment
+
+### 2.1 Documents reviewed
+
+All requested Phase 1 design files were fetched from the review branch:
+
+1. \`01_DOCUMENT_MANAGEMENT.md\`
+2. \`02_FILE_UPLOAD_AND_STORAGE.md\`
+3. \`03_PYTHON_DOCUMENT_PROCESSING.md\`
+4. \`04_NORMALIZED_DOCUMENT_SCHEMA.md\`
+5. \`05_OCR_LAYOUT_ASSET_EXTRACTION.md\`
+6. \`06_JOB_PROCESSING_WORKFLOW.md\`
+7. \`07_BACKEND_API_AND_SERVICE_INTEGRATION.md\`
+8. \`08_FRONTEND_ARCHITECTURE_AND_UX.md\`
+9. \`09_PHASE_1_DATABASE_DESIGN.md\`
+10. \`10_PHASE_1_SECURITY_AND_PERMISSION.md\`
+11. \`11_PHASE_1_TESTING_OBSERVABILITY_DEPLOYMENT.md\`
+
+Phase 0 cross-reference set:
+- P0.1 codebase audit.
+- P0.2 system overview and architecture design.
+- P0.3 domain design.
+- P0.4 database design.
+- P0.5 API contract.
+- P0.6 security and permission.
+- P0.7 provider abstraction.
+- P0.8 job processing.
+- P0.9 observability and error handling.
+- P0.10 architecture review.
+
+The review also uses source findings explicitly recorded in P0/P1 documents, including current Spring Document/Workspace/WorkspaceMember/RagIngestJob entities, current React document API and routes, Python upload/worker interfaces, current Compose volumes and security filters. It does not claim to have re-read every source file or queried a live database.
+
+### 2.2 Phase 0 decisions that Phase 1 preserves
+
+| Phase 0 decision/finding | Phase 1 alignment | Review |
+|---|---|---|
+| Spring is business/API/security authority | P1.1/P1.6/P1.7/P1.10 preserve it | Aligned |
+| Python is RAG execution/processing service | P1.3/P1.5/P1.6 preserve it | Aligned |
+| Existing Workspace/Member model is reused | P1.1/P1.9/P1.10 reuse it | Aligned, Project mapping still open |
+| Existing Spring-backed RagIngestJob is the durable queue baseline | P1.6/P1.7/P1.9 evolve it | Aligned in principle; API/field migration not frozen |
+| Current source files use separate container volumes/local paths | P1.2/P1.7/P1.9/P1.11 move to private object storage | Correct target; migration is a blocker |
+| Atomic Job claim is not proven in current source | P1.6/P1.11 require locking/lease tests | Aligned |
+| Existing Workspace helper checks membership existence, not role | P1.1/P1.10 require action-based policy | Aligned; must be implemented before exposure |
+| Internal API key can fail open when unset | P1.7/P1.10 require fail-closed service auth | Aligned target; credential direction conflict below |
+| JWT access/refresh mechanism exists | P1.10 reuses access JWT | Aligned; refresh rotation/revocation remains outside Phase 1 unless separately approved |
+| Project and Workspace equivalence is unresolved | P1.1/P1.7 still use both legacy course/project fields and Workspace | Not closed; ADR required |
+| Error/correlation/metrics conventions are not uniformly implemented | P1.7/P1.11 define target | Aligned target; no implementation evidence |
+
+### 2.3 Phase 0 inherited blockers remain blockers
+
+Phase 0 was previously rated NOT READY. Phase 1 design improves the target architecture but does not itself remediate runtime gaps. Before production release, implementation must address:
+- fail-open/missing internal service credentials and development secret defaults;
+- action-based Workspace authorization and complete resource isolation;
+- local-path/shared-volume assumptions;
+- non-atomic Job claim and missing lease/fencing/heartbeat;
+- legacy status mutation and Job lifecycle compatibility;
+- Project/Workspace mapping where relevant to affected APIs;
+- schema migration from actual deployed PostgreSQL catalog, not only JPA source.
+
+## 3. Cross-Document Consistency Findings
+
+Severity:
+- **Blocker:** resolve before implementation of the affected contract.
+- **High:** resolve before integrating the affected services or enabling production.
+- **Medium:** resolve before release or the related enhancement.
+
+### 3.1 Blockers
+
+#### P1-ARB-01 — Document lifecycle and Job lifecycle are mixed in the upload response
+
+**Documents:** P1.1, P1.6, P1.7, P1.8, P1.11.
+
+- P1.6 explicitly defines separate Document and Job state machines.
+- P1.1 also distinguishes user-facing Document state from Job execution state.
+- P1.7 upload response example sets \`data.document.status = "QUEUED"\`, which is a Job state, not a Document lifecycle state.
+- P1.8 already expects Document state and Job state to be displayed separately.
+
+**Required correction:** Define one canonical DocumentStatus enum and one canonical JobStatus enum. Upload response must include both independently, e.g. \`document.status = "UPLOADED"\` and \`job.status = "QUEUED"\`. Document may transition to PROCESSING/READY only through a defined application policy. Do not use QUEUED as a Document status.
+
+**Owner docs:** P1.1, P1.7, P1.8, P1.9.
+
+#### P1-ARB-02 — Internal worker endpoint paths conflict
+
+**Documents:** P1.6, P1.7, P1.11.
+
+Examples currently include:
+- P1.6: \`/api/internal/v1/jobs/claim\`, \`/api/internal/v1/jobs/{jobId}/heartbeat\`, etc.
+- P1.7: \`/api/internal/v1/worker/jobs/claim\`, \`/api/internal/v1/worker/jobs/{jobId}/heartbeat\`, etc.
+- P1.6 sequence diagram also shortens the path to \`/internal/jobs/claim\`.
+
+**Required correction:** Select one canonical base path and publish the exact OpenAPI contract. Recommendation: \`/api/internal/v1/worker/jobs\` because it clearly identifies the worker audience and is already fully specified in P1.7. Update P1.6 diagrams, examples, P1.9 references and P1.11 tests to match.
+
+#### P1-ARB-03 — Job wire contract is not canonical
+
+**Documents:** P1.6, P1.7, P1.8, P1.9, P1.11.
+
+Inconsistencies include:
+- Job type \`document.process\` versus \`document.ingest\`.
+- Fields \`jobType\` versus \`type\`; \`attemptCount\` versus \`attempt\`; \`availableAt\` versus \`nextAttemptAt\`; \`completedAt\` versus \`finishedAt\`.
+- Lease and callback examples do not consistently identify worker identity, attempt number and fencing token.
+- P1.6 status response uses a raw Job object; P1.7 uses a success/data/requestId envelope.
+- Retry linkage appears as \`replayOfJobId\`, \`parentJobId\` and \`retryOfJobId\`.
+
+**Required correction:** Freeze one Job DTO and one set of enums/field names in P1.7 OpenAPI. Recommended canonical fields:
+\`id\`, \`jobType\`, \`jobVersion\`, \`status\`, \`documentId\`, \`documentVersionId\`, \`attemptCount\`, \`maxAttempts\`, \`availableAt\`, \`stage\`, \`progress\`, \`cancelRequested\`, \`replayOfJobId\`, \`createdAt\`, \`startedAt\`, \`updatedAt\`, \`completedAt\`, \`error\`, \`result\`.
+Choose one job type identifier (recommend \`document.process\`) and one retry relation (\`replayOfJobId\`). Keep internal lease token out of public DTO.
+
+#### P1-ARB-04 — Public Job and processing endpoint inventory overlaps
+
+**Documents:** P1.6, P1.7, P1.8.
+
+P1.6 proposes a document-scoped processing-jobs endpoint. P1.7 separately proposes:
+- \`POST /api/v1/jobs\`;
+- \`POST /api/v1/documents/{documentId}/versions/{versionId}/processing\`;
+- \`POST /api/v1/documents/{documentId}/versions/{versionId}/reprocess\`;
+- \`POST /api/v1/workspaces/{workspaceId}/documents/{documentId}/processing-jobs\`.
+
+The same command is described at multiple paths, with no explicit canonical-versus-alias rule.
+
+**Required correction:** Choose one canonical command route per operation. Recommendation:
+- Upload and first processing Job: \`POST /api/v1/workspaces/{workspaceId}/documents\`.
+- New version and its processing Job: \`POST /api/v1/documents/{documentId}/versions\`.
+- Explicit reprocess of an existing immutable version: \`POST /api/v1/documents/{documentId}/versions/{versionId}/processing-jobs\`.
+- Job reads/actions: \`GET /api/v1/jobs/{jobId}\`, \`POST /api/v1/jobs/{jobId}/cancel\`, \`POST /api/v1/jobs/{jobId}/retry\`.
+- Workspace history: \`GET /api/v1/workspaces/{workspaceId}/jobs\`.
+
+Remove duplicate command endpoints or mark them as compatibility aliases with identical semantics and tests. Do not create a generic POST /jobs that bypasses resource-scoped authorization.
+
+#### P1-ARB-05 — Service authentication direction and identity are inconsistent
+
+**Documents:** P1.7, P1.10, P1.11; inherited P0.6.
+
+- P1.7 describes \`X-API-Key\` as service-to-service header in both directions.
+- P1.10 requires distinct credentials for Spring→Python and Python→Spring.
+- P1.10 requires trusted principal/workspace context and fail-closed internal routes.
+- Existing code has a fail-open path if the expected Spring RAG API key is empty; Python principal enforcement has a configurable false default.
+
+**Required correction:** Specify two independent service identities/secrets:
+1. Spring→Python for any Spring-initiated internal operation.
+2. Python→Spring for worker claim/callback operations.
+
+Define key ID/rotation overlap, constant-time comparison, audience/direction, secret injection, startup validation, principal context signing/trust, and production fail-closed behavior. If the same header name is retained, its credential values and validation policy must remain distinct by direction. Network isolation is defense-in-depth, not authentication.
+
+#### P1-ARB-06 — Result/asset persistence and completion transaction need one registration contract
+
+**Documents:** P1.1, P1.4, P1.5, P1.6, P1.7, P1.9.
+
+- P1.4 defines NormalizedDocument schema and asset references.
+- P1.5 defines OCR/layout/extracted asset production.
+- P1.6 says Python writes artifacts and reports references; Spring verifies references before Job completion.
+- P1.9 chooses \`document_assets\` as the catalog, with NORMALIZED_DOCUMENT represented as an asset type, and no separate \`processing_results\` table.
+- P1.1 leaves DocumentAsset conditional on P1.2 contract and uses a broader ownership statement.
+- P1.7 completion examples use \`normalizedDocument\`, \`assetsManifest\`, \`resultRef\` and \`assetManifestRef\` inconsistently.
+
+**Required correction:** Freeze one result envelope:
+- exact \`documentVersionId\`, \`jobId\`, \`attemptCount\`, \`pipelineVersion\`, \`schemaVersion\`;
+- one normalized-document asset reference;
+- one asset manifest reference;
+- bounded summary/warning codes;
+- checksum, media type and byte size for each registered object.
+
+Define the sequence: Python writes immutable objects → Python submits manifest → Spring validates scope/version/checksum/size/type and registers \`document_assets\` in a DB transaction → Spring marks Job COMPLETED and Document processing projection ready. If registration fails, Job must not be COMPLETED; reconciliation removes orphan objects. No large artifact body in Job row.
+
+### 3.2 High-priority findings
+
+#### P1-ARB-07 — Job primary key type and retry linkage need API/database alignment
+
+**Documents:** P1.6, P1.7, P1.9.
+
+P1.9 explicitly preserves the existing \`rag_ingest_jobs.id\` string primary key for compatibility. Some API examples use UUID-like values; P1.6/P1.7 treat Job IDs as opaque. This is not inherently incompatible, but the wire schema must not promise UUID if existing IDs are arbitrary strings.
+
+**Required correction:** Define Job ID as opaque string in OpenAPI (max length and allowed charset) unless a migration explicitly converts all existing IDs. Define FK types in \`job_events\`, \`document_assets\`, idempotency records and replay references to match the preserved type.
+
+#### P1-ARB-08 — Database ERD and ownership require explicit referential constraints
+
+**Documents:** P1.1, P1.6, P1.9.
+
+P1.9 proposes:
+- \`documents.current_version_id\`;
+- \`document_versions(document_id, version_number)\`;
+- \`rag_ingest_jobs.document_version_id\`;
+- \`job_events.job_id\`;
+- \`document_assets.job_id\`;
+- \`rag_document_chunks.document_version_id\`;
+- \`outbox_events\`.
+
+Some relationships are shown as FK in the ERD but require a staged backfill or type compatibility check. The current source baseline includes missing FKs and mixed ID types.
+
+**Required correction:** Add an FK implementation matrix: existing/new, source type, target type, nullability during backfill, validation query, constraint creation order, ON DELETE behavior and rollback/repair. Enforce that \`current_version_id\` belongs to the same Document (composite FK or equivalent transactionally verified invariant). Preserve legacy chunk/job IDs.
+
+#### P1-ARB-09 — Workspace versus Project/Course mapping remains unresolved
+
+**Documents:** Phase 0 P0.3/P0.4/P0.5/P0.10; P1.1/P1.2/P1.7/P1.9.
+
+Existing APIs/data include courseCode/sessionId and earlier architecture references Project, while Phase 1 uses Workspace as the tenant/security boundary. P1.9 correctly reuses Workspace but does not decide whether Project is a separate aggregate, legacy alias or one-to-one mapping.
+
+**Required correction:** Record an ADR defining canonical ownership and ID mapping. For MVP, all document access and storage/job scope must derive from persisted \`workspace_id\`; courseCode/sessionId remain metadata only unless a validated Project→Workspace mapping is explicitly introduced.
+
+#### P1-ARB-10 — Document Owner overlay needs consistent interpretation
+
+**Documents:** P1.1, P1.10, P1.11.
+
+P1.10 permits creator overlay for some Document operations only while the creator remains an active Workspace member and policy allows it. The matrix gives MEMBER own-Job status/cancel behavior, while general document owner overlay may allow update/delete/process. These can be valid but are not yet a simple, deterministic rule.
+
+**Required correction:** Publish a single policy decision table by principal role × action × resource state. Separate \`job:read\`, \`job:cancel\`, \`job:retry\` and \`document:process\`. Decide whether creator ownership grants retry/cancel only for own Job, or whether Workspace role is always required. Use one policy service and test every matrix cell. Do not treat ownership as membership.
+
+#### P1-ARB-11 — Error envelope and correlation identifiers need canonical casing/semantics
+
+**Documents:** P0.9, P1.7, P1.8, P1.11.
+
+P1.7 chooses public \`success/data/error/requestId\` envelope, but older Spring/Python clients have varying shapes and Python currently uses \`request_id\`. P1.6 examples sometimes omit the envelope. P1.11 logging schema distinguishes request_id and correlation_id.
+
+**Required correction:** Public API uses exactly one envelope and camelCase \`requestId\`; all errors include stable code and correlation/request ID. Internal worker contract also has a documented envelope or explicit no-envelope rule. Distinguish per-request \`requestId\` from cross-service/business \`correlationId\` and trace context. Define binary-response header behavior separately.
+
+#### P1-ARB-12 — Upload acceptance, object staging and database atomicity need a single saga
+
+**Documents:** P1.1, P1.2, P1.6, P1.7, P1.9, P1.11.
+
+P1.2 recommends backend-mediated streaming and object-first persistence; P1.1 describes object store then DB transaction and compensation; P1.6/P1.7 require durable Job intent before 202; P1.9 adds outbox for cleanup. The exact failure matrix and idempotency recovery behavior are not fully centralized.
+
+**Required correction:** Document one upload saga with stages: reserve idempotency → stream to quarantine/staging → detect MIME/size/hash → promote immutable object → DB transaction for Document/Version/Job/event → return 202. Define compensation/reconciliation for failure at every boundary, including ambiguous client timeout. If no broker is used, worker polls Job table directly; do not add a dispatch outbox solely for database polling. Cleanup outbox remains appropriate for external object deletion.
+
+#### P1-ARB-13 — DocumentStatus canonical enum is not frozen
+
+**Documents:** P1.1, P1.6, P1.7, P1.9, P1.11.
+
+P1.1 proposes UPLOADED/PENDING/PROCESSING/PROCESSED/FAILED/ARCHIVED/DELETED and maps legacy NEEDS_OCR to FAILED + OCR_REQUIRED. P0.10/P0.8 and existing source use READY/NEEDS_OCR/DELETED and separate RAG statuses. P1.7 uses QUEUED in a Document example.
+
+**Required correction:** Define exact DocumentStatus values and transitions, including quarantine/rejected/needs-attention policy if required. Decide whether OCR_REQUIRED is a terminal document state or warning on an otherwise successful result. DocumentStatus must never reuse JobStatus values. Publish legacy mapping and API compatibility mapping.
+
+#### P1-ARB-14 — Object-storage capability and asset-write direction is incomplete
+
+**Documents:** P1.2, P1.3, P1.5, P1.7, P1.9, P1.10, P1.11.
+
+The design correctly prevents browser access to object storage and gives Python scoped source access. It does not fully freeze how Python writes derived objects, how Spring validates/registers them, and how the same provider abstraction works in local MinIO versus production S3.
+
+**Required correction:** Define a storage port contract with separate operations:
+- Spring source upload/promote/read/download/delete.
+- Python exact-version source read capability.
+- Python derived-object write capability restricted to a job/version prefix.
+- Spring object HEAD/checksum verification and asset registration.
+- Spring authorized asset streaming.
+Specify capability TTL, allowed methods, content length/type/checksum, key prefix, revocation/expiry and cleanup. Never give worker a broad root bucket credential.
+
+#### P1-ARB-15 — P1.11 deployment topology is a target, not a validated deployable Compose file
+
+**Documents:** P1.2, P1.7, P1.9, P1.11.
+
+P1.11 labels its Compose as a logical sketch and correctly notes that Flyway/migration runner, pinned images, secrets, readiness and Nginx config remain to implement. Production object storage is not selected. This is acceptable for design but must not be mistaken for a working deployment artifact.
+
+**Required correction:** Keep status as design proposal. Before implementation sign-off, create validated local Compose profile and separate production deployment configuration; verify internal network reachability, readiness, MinIO bucket policy, secret injection, backup/restore and migration sequencing.
+
+#### P1-ARB-16 — Existing legacy data migration needs an explicit executable mapping
+
+**Documents:** P1.1, P1.2, P1.6, P1.7, P1.9, P1.11; Phase 0 P0.4.
+
+P1.9 notes that the live PostgreSQL catalog was not inspected and that source paths, missing FKs, duplicate RAG projections and mixed key types exist. P1.11 requires rehearsal but does not provide a row-by-row backfill map.
+
+**Required correction:** Before DDL:
+1. Export deployed schema and representative data counts.
+2. Inventory duplicates/orphans/nulls/invalid paths and status distribution.
+3. Define mapping from legacy Document, RagDocument, RagIngestJob and chunks into version/job lineage.
+4. Copy legacy source binaries into private storage and verify checksums before switching reads.
+5. Backfill Version 1 and current_version_id.
+6. Backfill workspace/version FKs and validate.
+7. Deploy compatibility reads/writes; only later remove legacy columns/paths.
+8. Define rollback and reconciliation. No destructive migration until verification passes.
+
+### 3.3 Medium findings
+
+#### P1-ARB-17 — Python pipeline stage naming and optional-stage failure semantics need standardization
+
+P1.3/P1.5 define parser/OCR/layout/asset capabilities; P1.6/P1.7 use different stage labels. Define a stable stage code catalog and distinguish required versus optional stage failure. For example, OCR unavailable on a native-text PDF should not fail the whole pipeline; required parsing failure should.
+
+#### P1-ARB-18 — NormalizedDocument schema compatibility and storage format need one artifact contract
+
+P1.4 defines JSON Schema draft 2020-12 and schema versioning. P1.7/P1.9 use object references. Define canonical serialization, media type, compression, checksum algorithm, max artifact size, schema compatibility policy and result retrieval API. JSON Schema validation should be performed by Python before write and by Spring metadata/reference validation before completion; Spring need not parse the entire artifact in the hot path if a trusted validation attestation is defined.
+
+#### P1-ARB-19 — Document list pagination and query contract must match React
+
+P1.7 proposes server pagination/filter/sort; P1.8 notes current client-side filtering and proposes URL query params. Freeze page/cursor semantics, stable sort, filter names, empty query behavior and response metadata. Frontend must not fetch an unbounded Workspace list once server pagination is enabled.
+
+#### P1-ARB-20 — Testing toolchain and coverage values are proposals only
+
+P1.11 proposes Testcontainers, Vitest/RTL/MSW and Playwright; these are not all current dependencies. Coverage thresholds are initial targets, not current coverage. Add tools in dedicated implementation tasks and report measured baseline before enforcing gates. Do not claim tests or fixtures exist until committed and executed.
+
+#### P1-ARB-21 — Projected performance and resource limits require measured baselines
+
+Upload size, worker concurrency, polling intervals, OCR limits, retention and metrics thresholds are proposed. Validate with synthetic representative corpus and load tests. Bound parser CPU/memory/temp disk, PDF pages, archive expansion, OCR concurrency, storage operations and per-Workspace queue admission before production.
+
+#### P1-ARB-22 — Observability implementation status must remain explicit
+
+P0.9/P1.11 define correlation, structured logs and metrics; current source does not prove end-to-end OpenTelemetry or a deployed metrics backend. Implement correlation first, then metrics/collector/traces. Never label observability complete based on diagrams or dependency declarations alone.
+
+## 4. Frontend ↔ Backend ↔ Python Alignment
+
+### 4.1 Target responsibility matrix
+
+| Concern | React | Spring Boot | Python |
+|---|---|---|---|
+| Authentication | Sends access JWT; handles refresh UX | Validates JWT and reloads principal | Never trusts browser JWT as service identity |
+| Authorization | Hides/disables unavailable actions | Authoritative action/resource policy | Enforces trusted scope for any tenant-scoped execution/read |
+| Document list/detail | Renders paginated DTOs | Reads metadata scoped by Workspace | No business catalog authority |
+| Upload | Transfer progress, idempotency key, cancellation | Validates, authorizes, stores source, creates Version + Job | Does not receive browser upload as canonical path |
+| Processing | Polls Job and renders stage/status | Owns Job state and public DTO | Claims/executes/reports |
+| Result/assets | Requests authorized result/asset endpoints | Validates references and authorizes access | Produces immutable artifacts |
+| Download | Opens Spring stream | Authorizes exact Document/Version and streams | No direct browser route |
+| Errors | Maps stable codes to UX | Emits canonical envelope and request ID | Emits normalized internal errors; adapter maps to public |
+| Correlation | Sends/retains request ID as client hint | Generates/validates and propagates | Propagates trusted context to callbacks |
+
+### 4.2 Frontend routes and API coverage
+
+| Frontend feature/route | Required Spring API | Readiness |
+|---|---|---|
+| \`/sources\` Library | Paginated Workspace document list, filters, metadata | Defined, query contract needs freeze |
+| \`/sources/upload\` | Workspace upload, idempotency, 202 response | Defined, Document/Job status response must be corrected |
+| \`/sources/:documentId\` Detail | Document detail, metadata, versions, processing projection | Defined across P1.7; duplicate route inventory to reconcile |
+| \`/sources/:documentId/versions/:versionId\` | Exact Version detail, download, assets, processing result | Defined conceptually; asset/result registration contract needs freeze |
+| \`/jobs\` | Workspace Job history, cursor/page filters | Defined; Job DTO/enum not frozen |
+| \`/jobs/:jobId\` | Job detail/events/cancel/retry | Defined; command routes and retry policy need freeze |
+
+### 4.3 Loading and error alignment
+
+- Transfer states are client-local: SELECTED, VALIDATING, READY, UPLOADING, ACCEPTED, FAILED, CANCELLED.
+- Document states are server-owned and distinct from Job states.
+- Job states are server-owned: PENDING, QUEUED, RUNNING, RETRYING, COMPLETED, FAILED, CANCELLED (subject to final contract freeze).
+- 100% byte transfer is not server acceptance; 202 is accepted only after durable object + relational records + Job intent.
+- UI must map 401 refresh, 403 forbidden, 404 not-visible, 409 conflict/idempotency, 413 size, 415 media, 422 rejected file, 429 quota, 5xx availability and correlation ID.
+- Do not infer permissions from role names in React. Return effective capabilities or handle 403; backend rechecks every command.
+- Unknown future status/stage values render a safe neutral fallback.
+
+### 4.4 Required API artifacts
+
+Before feature implementation:
+1. One versioned OpenAPI document for public Spring API.
+2. One versioned OpenAPI document for internal worker API.
+3. P1.4 JSON Schema artifact and examples pinned by schema version.
+4. Shared error-code catalog.
+5. Shared Job/Document status and stage enums.
+6. Contract tests in Spring, Python and React/MSW derived from those artifacts.
+
+## 5. Architecture Decisions to Freeze (ADR Register)
+
+| ADR | Decision | Recommended MVP resolution | Blocks |
+|---|---|---|---|
+| ADR-P1-01 | Document and Job lifecycle | Separate enums; correct P1.7 upload example | API + UI |
+| ADR-P1-02 | Canonical Job API/DTO | P1.7 OpenAPI as source; align P1.6/P1.8/P1.11 | Spring/Python/React integration |
+| ADR-P1-03 | Worker internal routes | \`/api/internal/v1/worker/jobs/**\` | Worker implementation |
+| ADR-P1-04 | Service identities | Distinct Spring→Python and Python→Spring credentials | Internal API exposure |
+| ADR-P1-05 | Job/result IDs and result catalog | Preserve string Job ID; \`document_assets\` catalog; no result table | DB/API |
+| ADR-P1-06 | Project/Workspace mapping | Workspace is security tenant; course/project identifiers are metadata until mapping ADR | Legacy migration |
+| ADR-P1-07 | Document Owner overlay | Explicit matrix for document and job commands | Security implementation |
+| ADR-P1-08 | Storage capability model | Spring source write; Python exact source read + scoped derived write; Spring registers refs | Storage integration |
+| ADR-P1-09 | Legacy migration | Expand/backfill/verify/contract; live schema export required | Database migration |
+| ADR-P1-10 | Error/correlation contract | Public envelope camelCase requestId; separate correlationId | API/client |
+| ADR-P1-11 | Upload saga/idempotency | Object staging + DB transaction + compensation/reconciliation | Upload |
+| ADR-P1-12 | Parser stage/error catalog | Stable stage/error codes and optional-stage policy | Pipeline |
+| ADR-P1-13 | Test/deploy profiles | Local Compose MinIO; production storage and telemetry vendor separate | Deployment |
+
+ADR decisions can be recorded as a concise section in this review or separate ADR files. No ADR may silently contradict the canonical API/schema documents.
+
+## 6. Implementation Feasibility
+
+### 6.1 Complexity
+
+| Workstream | Complexity | Main risk | Recommendation |
+|---|---|---|---|
+| Contract freeze | Medium | Multiple docs drift | Complete before coding |
+| DB evolution/versioning | High | Legacy data, mixed ID types, missing FKs | Additive migration with real DB snapshot |
+| Object storage migration | High | Path ownership, large file transfer, orphan cleanup | Adapter + checksum-verified copy |
+| Workspace authorization | High | IDOR/cross-tenant leakage | Central policy + negative tests first |
+| Job hardening | High | Claim race, stale worker, retry duplication | Atomic claim + fencing before more worker concurrency |
+| Python parser/normalized pipeline | High | Format diversity, resource exhaustion, schema drift | Incremental formats and golden fixtures |
+| OCR/layout/assets | High | CPU/GPU/cost/quality variability | Native-first; OCR only where needed |
+| React document UX | Medium | Existing large Documents component | Incremental extraction/reuse |
+| Observability | Medium | Correlation lost across async boundary | Propagate IDs through Job envelope |
+| Deployment | Medium–High | Secrets, private networking, storage durability | Local Compose first, production ADR separately |
+
+### 6.2 Dependency graph
+
+~~~mermaid
+flowchart TD
+  ADR["P1.12 contract/ADR closure"] --> DB["DB migration + legacy backfill"]
+  ADR --> AUTH["Authorization + internal service auth"]
+  ADR --> STORE["Storage ports + private object storage"]
+  DB --> DOC["Document + Version APIs"]
+  AUTH --> DOC
+  STORE --> DOC
+  DOC --> JOB["Job lifecycle + worker contract"]
+  JOB --> PY["Python processing pipeline"]
+  PY --> RESULT["Normalized result + asset registration"]
+  RESULT --> FE["React Library / Detail / Jobs"]
+  DOC --> FE
+  JOB --> FE
+  FE --> E2E["Cross-service E2E + release gates"]
+  RESULT --> E2E
+  E2E --> DEPLOY["Staging / deployment readiness"]
+~~~
+
+### 6.3 Recommended development order
+
+1. Close ADRs and publish canonical contracts.
+2. Inspect actual PostgreSQL schema/data; implement additive migration and compatibility strategy.
+3. Implement fail-closed internal authentication and Workspace action authorization.
+4. Implement storage adapters and immutable source Version handling.
+5. Implement Document/Version application services and public APIs.
+6. Harden existing RagIngestJob (atomic claim, lease, heartbeat, fencing, retry, cancellation, idempotency).
+7. Implement Python worker contract and one parser end-to-end against PDF fixture.
+8. Implement normalized result/asset registration and integrity checks.
+9. Expand parser formats and OCR/layout incrementally.
+10. Implement React Library, Upload, Detail, Version and Job History against OpenAPI.
+11. Add observability, E2E, load/recovery tests and deployment profiles.
+12. Deprecate legacy endpoints/columns only after compatibility and backfill verification.
+
+## 7. Scope Classification
+
+### 7.1 MVP — required to deliver safe document management
+
+- Canonical API/schema/status/error contracts.
+- Reuse current Workspace, membership, Document and RagIngestJob tables; additive DocumentVersion and required references.
+- Private object storage adapter; migrate source binaries safely.
+- Server-side MIME/signature/size validation and quarantine/staging.
+- Action-based Workspace/document/job authorization and internal service auth fail-closed.
+- Document upload, metadata, list/detail, immutable versions, authorized download.
+- Spring-owned durable Job lifecycle with atomic claim, lease/fencing, heartbeat, bounded retry, cancellation and idempotency.
+- Python processing of a minimum agreed format set (recommended PDF and DOCX first) with P1.4 schema validation.
+- Version-scoped normalized result and asset manifest registration.
+- React Library, Upload, Detail/Version and Job progress/history.
+- Unit/slice/integration tests, cross-Workspace negative tests and critical E2E.
+- Structured logs, request/correlation propagation and core Job/parser/storage metrics.
+- Local Compose with PostgreSQL + MinIO; production storage choice and deployment secrets documented.
+
+### 7.2 Phase 1.1 — quality and breadth after MVP
+
+- Expand parser support to PPTX, XLSX, CSV, TXT, Markdown and HTML according to upload allowlist.
+- OCR/layout/figure/table extraction beyond minimum scanned-PDF support.
+- Better metadata filters, saved views, bulk operations and richer processing history.
+- More comprehensive fixture corpus, OCR ground truth and parser quality dashboards.
+- Asset preview/download UX, retention administration and cleanup operations.
+- Performance tuning, concurrency quotas, queue fairness and larger load tests.
+- Optional SSE only if polling metrics justify it.
+- Accessibility and responsive polish beyond critical acceptance checks.
+
+### 7.3 Future enhancement — not MVP blockers
+
+- Presigned browser upload/download where scale requires it.
+- Production object storage provider-specific lifecycle/replication.
+- Dedicated malware scanning service and advanced content disarm/reconstruction after threat assessment.
+- Message broker only after measured PostgreSQL queue bottleneck and outbox/consumer design.
+- OpenTelemetry collector/tracing backend and advanced SLO automation.
+- GPU OCR worker pool, provider routing and advanced quality arbitration.
+- Search/vector index rearchitecture and independent index rebuild orchestration.
+- Generic workflow engine, plugin marketplace or agentic document processing.
+- Multi-region active-active and advanced disaster recovery.
+
+## 8. Required Document Revisions Before Implementation
+
+| Priority | Document(s) | Required change | Exit evidence |
+|---|---|---|---|
+| P0 | P1.1 | Freeze DocumentStatus separately from JobStatus; correct owner/lifecycle invariants | Canonical transition table |
+| P0 | P1.6 | Replace worker route paths/DTO/status/job type/retry field names with P1.7 canonical contract | No conflicting worker examples |
+| P0 | P1.7 | Publish exact OpenAPI; remove duplicate command routes; fix Document.status=QUEUED; standardize Job DTO/envelope/errors | OpenAPI lint + contract tests |
+| P0 | P1.9 | Align Job ID type, result/asset FKs, current-version invariant and migration/backfill matrix | ERD + DDL plan + validation queries |
+| P0 | P1.10 | Distinct service identities and deterministic permission matrix for owner/member/job actions | Security ADR + policy tests |
+| P0 | P1.2/P1.7/P1.9 | Freeze source-read/derived-write storage capability and upload saga | Storage port contract + failure matrix |
+| P1 | P1.8 | Align API calls/status/error names to final OpenAPI; preserve legacy adapter mapping | Frontend API mapping table |
+| P1 | P1.3/P1.5 | Stable parser stage/error codes and optional-stage failure semantics | Stage/error catalog |
+| P1 | P1.11 | Keep deployment sketch clearly non-executable until real Compose/CI exists; add test contract gates | Validated implementation plan |
+| P1 | Architecture README | Index P1.12 review and implementation roadmap | Both links present |
+
+No runtime implementation should begin until all P0 rows are closed. Parallel work on test harnesses and synthetic fixture generators may begin after toolchain/contract ownership is agreed, but must not encode unresolved API/status assumptions.
+
+## 9. Final Approval Criteria
+
+The Board may change the decision to **APPROVED WITH CONDITIONS** when:
+- all P0 contract conflicts above are resolved in the canonical docs;
+- public and internal OpenAPI contracts are versioned and consistent with the status/DTO catalogs;
+- DocumentStatus and JobStatus are separate and fully mapped from legacy values;
+- storage read/write capabilities and upload saga are explicit;
+- DB migration/backfill plan is validated against an actual schema-only export and representative data;
+- P1.10 service auth and permission matrix have no contradictory role/owner rules;
+- implementation roadmap dependencies and acceptance criteria are accepted.
+
+The Board may change the decision to **APPROVED** only after the implementation has passed required security, migration, integration and E2E release gates. Documentation approval alone is not runtime certification.
+
+## 10. Conclusion
+
+Phase 1 has a coherent architectural direction and a practical MVP path. The most important design choices—Spring ownership, Python execution, PostgreSQL-backed Jobs, private object storage, immutable versions, normalized artifacts, and frontend isolation—are mutually compatible.
+
+However, the current documents still contain conflicting examples and incomplete contracts at precisely the boundaries where independent services integrate. Resolve the P0 items first, then implement incrementally using the companion \`PHASE_1_IMPLEMENTATION_ROADMAP.md\`.
+
+**Final decision: NEEDS REVISION. No code implementation is authorized by this review task.**
