@@ -357,7 +357,7 @@ The initial processing Job is created atomically with upload acceptance. For an 
 
 | Requested capability | Canonical API | Python behavior |
 |---|---|---|
-| Submit Processing | Spring POST document-version processing | Worker later claims from Spring |
+| Submit Processing | Initial upload atomically creates first Job; existing-version reprocess uses Spring POST /api/v1/documents/{documentId}/versions/{versionId}/reprocess | Worker later claims from Spring |
 | Get Processing Status | Spring GET /api/v1/jobs/{jobId} | No separate Python status source |
 | Cancel Processing | Spring POST /api/v1/jobs/{jobId}/cancel | Worker checks cancellation at stage boundaries |
 | Retry Processing | Spring POST /api/v1/jobs/{jobId}/retry | New durable Job becomes claimable |
