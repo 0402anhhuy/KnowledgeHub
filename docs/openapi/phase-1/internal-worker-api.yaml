@@ -62,7 +62,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/[object Object]"
+                "type": "object",
+                "required": [
+                  "workerId",
+                  "capabilities",
+                  "leaseSeconds"
+                ],
+                "properties": {
+                  "workerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "capabilities": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  },
+                  "leaseSeconds": {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 300
+                  }
+                }
               }
             }
           }
