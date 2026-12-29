@@ -257,6 +257,10 @@ The manifest is stored as a private JSON object. It is not returned directly to 
 }
 ~~~
 
+### 10.1.1 Storage capability boundary
+
+The storage grant model is defined in [P1.2 §5.7](02_FILE_UPLOAD_AND_STORAGE.md). Each Job claim includes two distinct short-lived grants: exact-version SourceReadCapability and Job/version/attempt-scoped DerivedWriteCapability. The worker cannot list buckets, overwrite immutable objects, delete source objects or access another Workspace/version/Job. Grant lifetime is bounded by the active lease; the initial proposed TTL is 5 minutes (maximum 15), renewed only through an authenticated current-lease heartbeat. Spring verifies size, detected media type and checksum after every derived write.
+
 ### 10.2 Normative field and ownership rules
 
 - `assetId` is an opaque UUID string backed by `document_assets.id`; normalized schema may represent it as a string. Clients must not parse it.
