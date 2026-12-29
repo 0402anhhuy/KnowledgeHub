@@ -421,7 +421,7 @@ Return 202 only after source object is durable and DocumentVersion + durable pro
     "jobType": "document.process",
     "status": "QUEUED",
     "statusUrl": "/api/v1/jobs/job_opaque_id"
-  },
+  }
   },
   "requestId": "c5ecb36e-f7a8-4a8c-9ed3-3d1e4f2c8f11"
 }
