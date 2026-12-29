@@ -188,7 +188,7 @@ Upload response:
         "versionNumber": 1,
         "mediaType": "application/pdf",
         "sizeBytes": 482910,
-        "checksum": "sha256:..."
+        "checksumSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     },
     "job": {
@@ -443,10 +443,10 @@ Server resolves documentVersionId from the route and validates that the version 
     "jobId": "job_opaque_id",
     "status": "COMPLETED",
     "normalizedDocument": {
-      "assetId": "asset_normalized_123",
+      "assetId": "7b83e4c8-447d-4b2a-93c6-8f4e6bde9001",
       "schemaVersion": "1.0.0",
       "pipelineVersion": "1.0.0",
-      "checksumSha256": "sha256:..."
+      "checksumSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     },
     "assets": {
       "count": 8,
