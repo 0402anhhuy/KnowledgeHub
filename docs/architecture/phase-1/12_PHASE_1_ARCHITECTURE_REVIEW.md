@@ -3,7 +3,7 @@
 > **Architecture Review Board decision: APPROVED WITH CONDITIONS — M0 contract freeze**
 > **Branch:** \`feature/phase-1-document-management\`
 > **Review scope:** P1.1–P1.14, public/internal OpenAPI 3.1 artifacts, Phase 0 architecture baseline P0.1–P0.10, current source observations explicitly carried by those documents.
-> **Change scope:** Review and roadmap documentation only. No runtime code, migration, dependency, Docker configuration or test suite is changed.
+> **Change scope:** Architecture documentation and OpenAPI contract artifacts only. No runtime source code, database migration, dependency, Docker configuration or runtime test suite is changed.
 > **Evidence boundary:** This is a cross-document architecture review based on the checked-in design documents and their recorded focused source inspections. It is not a fresh exhaustive source audit, deployed PostgreSQL catalog inspection, build, security test or runtime validation.
 
 ## 1. Executive Decision
