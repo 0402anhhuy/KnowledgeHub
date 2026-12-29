@@ -335,7 +335,7 @@ The current `source_path` remains legacy-only. The worker must resolve the sourc
 
 ### 5.2 New table — `document_versions`
 
-<badge>CREATE — REQUIRED</badge>
+**CREATE — REQUIRED**
 
 One row represents one accepted immutable source binary version.
 
@@ -379,7 +379,7 @@ Deduplication:
 
 ### 5.3 New table — `document_assets`
 
-<badge>CREATE — REQUIRED FOR P1.5 OUTPUT</badge>
+**CREATE — REQUIRED FOR P1.5 OUTPUT**
 
 One row represents one immutable derived object produced for a specific version and processing Job. This table is the asset catalog; it is not a place to store binary bytes.
 
@@ -419,7 +419,7 @@ Normalized output:
 
 ### 5.4 New table — `job_events`
 
-<badge>CREATE — REQUIRED FOR JOB HISTORY</badge>
+**CREATE — REQUIRED FOR JOB HISTORY**
 
 Append-only history for meaningful lifecycle and stage events.
 
@@ -444,7 +444,7 @@ Constraints:
 
 ### 5.5 New table — `outbox_events`
 
-<badge>CREATE — REQUIRED FOR DURABLE CLEANUP</badge>
+**CREATE — REQUIRED FOR DURABLE CLEANUP**
 
 | Column | Type | Nullability / constraint | Description |
 |---|---|---|---|
