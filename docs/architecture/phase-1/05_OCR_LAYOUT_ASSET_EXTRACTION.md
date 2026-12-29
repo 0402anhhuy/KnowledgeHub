@@ -433,9 +433,9 @@ For XLSX, use native workbook/sheet/cell structure rather than OCR. For DOCX, us
 - Python creates derived assets only through \`DerivedArtifactStore\` port.
 - Every derived asset is scoped by tenant/workspace + documentId + documentVersionId + processingJobId.
 - Object storage bucket/container is private; no public object URLs.
-- Store opaque assetId in NormalizedDocument. Object key, bucket, signed URL and storage credentials never appear in public JSON.
+- Store opaque assetId in NormalizedDocument. Spring owns the relational document_assets catalog; Object Storage owns immutable bytes. Object key, bucket, signed URL and storage credentials never appear in public JSON.
 - Spring authorizes asset access and issues a short-lived read capability or streams asset through backend.
-- Derived asset manifest/result publication must be idempotent.
+- Derived asset manifest/result publication must be idempotent and bound to jobId + documentVersionId + workspaceId + pipelineVersion. Python writes immutable object bytes using scoped capability and returns references only; Spring verifies and registers document_assets rows before Job completion.
 - Reprocessing creates a new extraction revision or job-scoped asset set; do not overwrite assets referenced by an active normalized result.
 - Cleanup is asynchronous and reference-aware. Preserve source/derived assets according to retention and reprocessing policy.
 - Temporary raster/crop files are deleted in finally blocks and bounded by worker scratch quota.
@@ -878,3 +878,8 @@ The first measurable milestone should demonstrate:
 Only after this baseline should the team decide whether PaddleOCR/Docling or a managed API provides enough measured quality gain to justify added operational, privacy and cost complexity.
 
 **P1.5 outcome:** a provider-neutral OCR/layout/asset extraction design that extends P1.3 and P1.4 without changing Spring ownership, duplicating normalized schemas or committing the project prematurely to one OCR vendor.
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
