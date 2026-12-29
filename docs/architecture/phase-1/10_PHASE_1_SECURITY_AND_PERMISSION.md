@@ -90,8 +90,8 @@ Phase 1 must not claim that refresh rotation is revocation. Track this as a secu
 | Link | Required identity | Authentication and scope |
 |---|---|---|
 | React → Spring public API | User | Existing access JWT |
-| Spring → Python worker/API | Spring service | Dedicated high-entropy service credential for MVP; mTLS/workload identity preferred later |
-| Python → Spring internal worker callbacks | Python worker service | Different credential from Spring → Python; verify worker identity and Job lease |
+| Spring → Python worker/API | Spring service | Dedicated Spring→Python credential; receiver validates Spring service identity; mTLS/workload identity preferred later |
+| Python → Spring internal worker callbacks | Python worker service | Separate Python→Spring credential (not the Spring→Python secret); verify worker identity and Job lease |
 | Spring → Object Storage | Backend workload | Workload identity or secret-manager credential; least-privilege object operations |
 | Python → Object Storage | Worker workload/capability | Short-lived read/write capability restricted to exact object and operation |
 | React → Object Storage | None in MVP | Browser does not receive storage credentials or general object-store access |
@@ -99,7 +99,7 @@ Phase 1 must not claim that refresh rotation is revocation. Track this as a secu
 
 Requirements:
 - Never reuse JWT signing key, provider API key or database password as an internal service credential.
-- Production startup fails if required service credentials are empty or equal known development defaults.
+- Production/staging startup fails if either directional service credential is empty, blank, equal to a development fallback, or accidentally reused for the opposite direction.
 - Compare shared secrets in constant time; support key ID and overlap during rotation.
 - Redact all credentials and signed capabilities from logs/traces.
 - Keep internal routes off public ingress. Network isolation is defense-in-depth, not authentication.
@@ -133,7 +133,7 @@ The policy must resolve the resource from the database first, derive Workspace f
 | Workspace Viewer | `WorkspaceMemberRole.VIEWER` | Read/download only |
 | System Admin | Global `UserRole.ADMIN` | Platform operations; no implicit tenant-content access |
 
-The existing Workspace owner relation and OWNER membership must be treated as one effective Workspace Admin identity in policy evaluation. Avoid contradictory owner/member records; if both exist, the Workspace owner relationship is authoritative for Workspace administration.
+Workspace is the security/tenant boundary. Project/course identifiers do not grant access and are not treated as Workspace aliases. The existing Workspace owner relation and OWNER membership must be treated as one effective Workspace Admin identity in policy evaluation. Avoid contradictory owner/member records; if both exist, the Workspace owner relationship is authoritative for Workspace administration.
 
 ### 3.3 Permission vocabulary
 
@@ -728,3 +728,8 @@ Phase 1 retains the existing JWT authentication mechanism but adds a strict, act
 P0.6 findings remain release gates: fail-closed internal authentication, role-aware Workspace authorization, production secret remediation, refresh-token lifecycle hardening and end-to-end resource scoping must be implemented and tested before exposing untrusted multi-tenant uploads or downloads.
 
 No runtime security control or penetration test is claimed by this design task.
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
