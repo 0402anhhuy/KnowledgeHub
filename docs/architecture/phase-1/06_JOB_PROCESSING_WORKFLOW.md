@@ -363,7 +363,7 @@ Do not persist every token/page/chunk progress tick as an event. Keep latest pro
 
 Initial job type:
 - \`document.process\` — composite document pipeline including native parsing, optional OCR/layout/assets, normalized validation and configured downstream indexing.
-- \`document.reprocess\` — explicit new processing profile/version when required; may be folded into document.process with a new operation key if lifecycle stays simple.
+- Reprocessing is a command against an existing immutable version, not a second Job type. It creates a new `document.process` Job with a new idempotency key and the selected processing profile.
 
 Do not introduce separate OCR, layout, parse, chunk and embed queue jobs in MVP. P1.5 capabilities are stages within \`document.process\`. Split a stage into an independent Job only if independent scheduling/scaling/retry ownership is justified by production evidence.
 
