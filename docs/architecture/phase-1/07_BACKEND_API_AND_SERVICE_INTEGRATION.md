@@ -88,7 +88,7 @@ Spring authorizes access before streaming or minting a short-lived, exact-object
 | Python liveness/readiness | /api/v1/health/** | Orchestrator / internal monitor | Private network/probe policy |
 | MCP | Existing MCP transport | MCP clients | Scoped MCP PAT |
 
-Public JSON uses camelCase, UUID strings and RFC 3339 UTC timestamps. Python may use snake_case internally, but Pydantic aliases must preserve the wire contract. Binary bodies use multipart or streaming, never base64 JSON.
+Public JSON uses camelCase and RFC 3339 UTC timestamps. Workspace, Document, DocumentVersion and Asset IDs are UUID strings; Job IDs remain opaque strings (current `rag_ingest_jobs.id varchar(64)`) for backward compatibility. Python may use snake_case internally, but Pydantic aliases must preserve the wire contract. Binary bodies use multipart or streaming, never base64 JSON.
 
 ### 3.2 Standard headers
 
