@@ -332,7 +332,7 @@ A new version or reprocess does not change `Document.status`; it creates an immu
 | PROCESSING | Document ACTIVE; Job RUNNING or QUEUED as verified | Reconcile lease/attempt |
 | READY | Document ACTIVE; processing projection COMPLETED | Legacy API adapter may continue returning READY |
 | FAILED | Document ACTIVE; processing projection FAILED | Preserve Job/error history where available |
-| NEEDS_OCR | Document ACTIVE; processing projection FAILED with OCR_REQUIRED or retryable OCR stage per policy | Preserve legacy value in compatibility adapter |
+| NEEDS_OCR | Document ACTIVE; processing projection FAILED with terminal OCR_REQUIRED under the current profile; a later reprocess may use a profile with OCR enabled | Preserve legacy value in compatibility adapter |
 | ARCHIVED / DELETED | Same lifecycle state | Map only when legacy evidence exists |
 
 `DocumentVersion` stores immutable source metadata and storage state; it does not duplicate the Job state machine. Processing outcome is resolved from Jobs.
