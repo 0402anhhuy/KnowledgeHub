@@ -65,5 +65,6 @@
 
 | P1.2 | [File Upload and Storage Architecture](phase-1/02_FILE_UPLOAD_AND_STORAGE.md) | Multipart upload, validation, duplicate detection, FileStoragePort, local/S3-compatible storage, download, cleanup and React upload state | **Design proposal** — source-informed; implementation not started |
 | P1.3 | [Python Document Processing Architecture](phase-1/03_PYTHON_DOCUMENT_PROCESSING.md) | FastAPI processing layers, normalized pipeline, parser registry/adapters, native/OCR strategies, execution, errors and testing | **Design proposal** — source-informed; implementation not started |
+| P1.4 | [Normalized Document Schema](phase-1/04_NORMALIZED_DOCUMENT_SCHEMA.md) | Versioned JSON contract, typed blocks, source locations, tables, assets, OCR provenance, validation and PDF/DOCX/XLSX examples | **Design proposal** — source-informed; implementation not started |
 
 Phase 1 documents extend the Phase 0 baseline. They must continue to distinguish verified current behavior from target architecture. Do not treat proposed tables/endpoints/states as implemented until code, migrations and tests provide evidence.
