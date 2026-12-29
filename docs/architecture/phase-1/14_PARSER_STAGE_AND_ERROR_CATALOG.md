@@ -207,11 +207,11 @@ Worker progress payload uses:
 - P1.8 maps codes to accessible UI labels/actions.
 - Additive codes may be introduced without breaking clients; renaming/removing a code requires a versioned compatibility mapping and contract tests.
 
-## 10. Derived Artifact Manifest — Normative Registration Contract
+## 9. Derived Artifact Manifest — Normative Registration Contract
 
 The worker publishes derived objects through the P1.2 scoped artifact-write capability, then submits one immutable manifest reference to Spring. This is the single handoff contract across P1.3–P1.7 and P1.9.
 
-### 10.1 Manifest envelope
+### 9.1 Manifest envelope
 
 The manifest is stored as a private JSON object. It is not returned directly to browser clients.
 
@@ -260,11 +260,11 @@ The manifest is stored as a private JSON object. It is not returned directly to 
 }
 ~~~
 
-### 10.1.1 Storage capability boundary
+### 9.1.1 Storage capability boundary
 
 The storage grant model is defined in [P1.2 §5.7](02_FILE_UPLOAD_AND_STORAGE.md). Each Job claim includes two distinct short-lived grants: exact-version SourceReadCapability and Job/version/attempt-scoped DerivedWriteCapability. The worker cannot list buckets, overwrite immutable objects, delete source objects or access another Workspace/version/Job. Grant lifetime is bounded by the active lease; the initial proposed TTL is 5 minutes (maximum 15), renewed only through an authenticated current-lease heartbeat. Spring verifies size, detected media type and checksum after every derived write.
 
-### 10.2 Normative field and ownership rules
+### 9.2 Normative field and ownership rules
 
 - `assetId` is an opaque UUID string backed by `document_assets.id`; normalized schema may represent it as a string. Clients must not parse it.
 - `storageRef` is an internal, short-lived or service-resolvable opaque reference. It is not a bucket, object key, filesystem path, public URL or credential.
@@ -278,7 +278,7 @@ The storage grant model is defined in [P1.2 §5.7](02_FILE_UPLOAD_AND_STORAGE.md
 - A manifest with stale lease, mismatched tenant/version/job, duplicate conflicting asset ID, missing object or checksum mismatch is rejected. Unreferenced objects are eligible for idempotent orphan cleanup.
 - MVP does not create a separate `processing_results` table. The NORMALIZED_DOCUMENT row is the result catalog record; Job stores a pointer and bounded summary.
 
-### 10.3 Worker completion callback
+### 9.3 Worker completion callback
 
 The callback carries only a scoped manifest reference and its checksum, not a second independently-authored asset list:
 
@@ -295,7 +295,7 @@ The callback carries only a scoped manifest reference and its checksum, not a se
 Spring reads and validates the manifest through the scoped artifact port. The callback is idempotent for the same Job + attempt + manifest checksum.
 
 
-## 11. Acceptance checklist
+## 10. Acceptance checklist
 
 - [ ] Every processing stage emits only a canonical stage code.
 - [ ] Job status and Document status remain separate from stage.
