@@ -944,10 +944,9 @@ Stage values MUST use the canonical catalog in [P1.14 — Parser Stage & Error C
 {
   "attemptCount": 1,
   "leaseToken": "opaque-secret-token",
-  "resultRef": "opaque-normalized-result-ref",
-  "normalizedDocumentId": "normalized-uuid",
-  "schemaVersion": "1.0.0",
-  "assetManifestRef": "opaque-asset-manifest-ref",
+  "documentVersionId": "version-uuid",
+  "manifestRef": "artifactref:opaque-manifest",
+  "manifestChecksumSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
   "summary": {
     "pageCount": 28,
     "blockCount": 214,
