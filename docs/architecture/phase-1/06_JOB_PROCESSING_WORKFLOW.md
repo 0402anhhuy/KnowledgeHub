@@ -340,7 +340,7 @@ Recommended logical fields (additive evolution of existing \`RagIngestJob\`):
 | cancelRequestedAt | timestamp/null | Cooperative cancellation intent |
 | idempotencyKey | string/null | Scoped operation key |
 | correlationId | string/null | Request/trace correlation |
-| parentJobId / replayOfJobId | UUID/null | Parent-child/replay lineage |
+| replayOfJobId | UUID/null | Parent-child/replay lineage |
 | createdAt / updatedAt | timestamp | Lifecycle timestamps |
 | startedAt / completedAt | timestamp/null | Execution timestamps |
 
@@ -769,7 +769,7 @@ Initial upload atomically creates Document + Version + first Job as part of the 
 
 | Method | Endpoint | Purpose | Authorization |
 |---|---|---|---|
-| POST | \`/api/v1/workspaces/{workspaceId}/documents/{documentId}/processing-jobs\` | Create/submit processing Job | Document process permission |
+| POST | \`/api/v1/documents/{documentId}/versions/{versionId}/reprocess\` | Create/submit processing Job | Document process permission |
 | GET | \`/api/v1/jobs/{jobId}\` | Get current Job status/progress | Workspace read permission |
 | GET | \`/api/v1/workspaces/{workspaceId}/jobs\` | Paginated Job history/filter | Workspace read/manage policy |
 | POST | \`/api/v1/jobs/{jobId}/cancel\` | Request cancellation | Owner/manager or authorized creator policy |
