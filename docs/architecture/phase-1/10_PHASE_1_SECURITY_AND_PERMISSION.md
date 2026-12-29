@@ -147,7 +147,7 @@ Workspace is the security/tenant boundary. Project/course identifiers do not gra
 | `document:process` | Submit/reprocess a version, cancel/retry eligible processing |
 | `document:manage` | Manage Workspace-level Document policy, retention, membership and privileged operations; not ordinary metadata editing |
 
-For API implementation, split `document:process` into submit/reprocess, job:read and job:cancel if the existing Job authorization model requires more granular policy. Do not infer PROCESS from READ.
+Canonical permission identifiers for Phase 1 are `document:read`, `document:upload`, `document:update`, `document:delete`, `document:download`, `document:process`, `document:manage`, `job:read`, `job:cancel` and `job:retry`. Upload is not named `document:create`; the action is `document:upload`. Do not infer PROCESS from READ.
 
 ### 3.4 Permission Matrix
 
