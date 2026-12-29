@@ -415,6 +415,7 @@ Server resolves documentVersionId from the route and validates that the version 
   "data": {
     "id": "job_opaque_id",
     "jobType": "document.process",
+    "jobVersion": 1,
     "status": "QUEUED",
     "stage": "WAITING_FOR_WORKER",
     "progress": 0.0,
@@ -423,6 +424,7 @@ Server resolves documentVersionId from the route and validates that the version 
     "documentId": "9f0f1d7e-6a88-4c50-b75b-2cb3f0f5c7d1",
     "documentVersionId": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
     "createdAt": "2026-12-29T03:00:00Z",
+    "updatedAt": "2026-12-29T03:00:00Z",
     "availableAt": null,
     "error": null
   },
