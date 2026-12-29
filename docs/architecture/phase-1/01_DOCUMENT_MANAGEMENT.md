@@ -339,7 +339,7 @@ A new version or reprocess does not change `Document.status`; it creates an immu
 
 ### 5.5 Transition authorization
 
-- Upload/new version: document:create / document:update.
+- Upload/new version: document:upload / document:update.
 - Metadata edit: document:update.
 - Archive/restore: document:archive / document:restore.
 - Delete: document:delete.
@@ -366,7 +366,7 @@ Current public routes use /api/documents/**. Keep them as adapters during migrat
 
 | Method | Endpoint | Purpose | Permission |
 |---|---|---|---|
-| POST | /api/v1/workspaces/{workspaceId}/documents | Upload/new version | document:create |
+| POST | /api/v1/workspaces/{workspaceId}/documents | Upload/new version | document:upload |
 | GET | /api/v1/workspaces/{workspaceId}/documents | List/filter/sort/page | document:read |
 | GET | /api/v1/documents/{documentId} | Detail | document:read |
 | PATCH | /api/v1/documents/{documentId} | Metadata only | document:update |
@@ -526,7 +526,7 @@ sequenceDiagram
 
   User->>FE: Select file and workspace
   FE->>BE: POST multipart + JWT + Idempotency-Key
-  BE->>AUTH: authorize document:create
+  BE->>AUTH: authorize document:upload
   AUTH-->>BE: allow or deny
   BE->>BE: validate file policy
   BE->>OBJ: PUT immutable source object
