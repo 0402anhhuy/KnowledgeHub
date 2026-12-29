@@ -100,6 +100,7 @@ Public JSON uses camelCase, UUID strings and RFC 3339 UTC timestamps. Python may
 | If-Match | Browser → Spring | Optimistic metadata update |
 | X-Spring-Service-Key | Spring → Python | Dedicated Spring service credential; never browser-visible |
 | X-Worker-Service-Key | Python → Spring | Distinct worker credential; never reuse Spring→Python secret |
+| X-Trusted-Principal | Spring → Python | Minimal signed/validated user and Workspace context over authenticated channel only; never trust browser-supplied value |
 | X-Job-ID, X-Document-Version-ID | Worker → Spring | Correlation hints; server validates persisted relationship and lease |
 | traceparent | All hops | Optional W3C trace context; not authorization |
 
@@ -192,6 +193,7 @@ Upload response:
     },
     "job": {
       "id": "job_opaque_id",
+      "jobType": "document.process",
       "status": "QUEUED",
       "statusUrl": "/api/v1/jobs/job_opaque_id"
     }
@@ -440,8 +442,10 @@ Server resolves documentVersionId from the route and validates that the version 
     "jobId": "job_opaque_id",
     "status": "COMPLETED",
     "normalizedDocument": {
+      "assetId": "asset_normalized_123",
       "schemaVersion": "1.0.0",
-      "objectId": "obj_normalized_123"
+      "pipelineVersion": "1.0.0",
+      "checksumSha256": "sha256:..."
     },
     "assets": {
       "count": 8,
