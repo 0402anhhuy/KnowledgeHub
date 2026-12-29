@@ -10489,6 +10489,7 @@
         "required": [
           "id",
           "jobType",
+          "jobVersion",
           "status",
           "documentId",
           "documentVersionId",
@@ -10613,6 +10614,18 @@
                 "type": "string"
               }
             }
+          },
+          "jobVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "statusUrl": {
+            "type": "string",
+            "format": "uri-reference"
           }
         }
       },
