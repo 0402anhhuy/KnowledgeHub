@@ -58,7 +58,7 @@ Review này là focused source review, không phải full clone, exhaustive audi
 | REUSE + EXTEND | frontend documentApi và preview stack | Bổ sung API/UI, không tạo feature song song. |
 | REFACTOR | RagWorkspaceAccess | Thay bằng permission policy theo action, resource, role. |
 | CREATE | DocumentVersion, FileStoragePort, lifecycle policy | Bổ sung khi schema/API đã được duyệt. |
-| CREATE conditionally | DocumentAsset | Chỉ tạo bảng khi P1.2 chốt asset contract. |
+| CREATE | DocumentAsset | Required catalog for immutable normalized output and extracted assets; binary remains in private Object Storage. |
 | REMOVE after migration | Public storagePath/status mutation | Gỡ sau khi FE/client đã chuyển đổi và dữ liệu backfill hoàn tất. |
 
 ### 2.3 Current gaps
@@ -200,7 +200,7 @@ erDiagram
   USERS ||--o{ DOCUMENTS : creates
 ~~~
 
-Existing: users, workspaces, workspace_members, documents, rag_documents, rag_document_chunks, rag_ingest_jobs. Proposed: document_versions and (when justified by P1.2) document_assets. Do not create a duplicate processing_jobs table before reconciling rag_ingest_jobs.
+Existing: users, workspaces, workspace_members, documents, rag_documents, rag_document_chunks, rag_ingest_jobs. Add document_versions and document_assets as the canonical immutable version/derived-artifact catalog. Reconcile and extend rag_ingest_jobs; do not create a duplicate processing_jobs table.
 
 ### 4.3 Table proposals
 
@@ -237,7 +237,7 @@ Keep storage_path only as a legacy migration field. Do not return it in public D
 | checksum_sha256 | char(64) |
 | storage_provider | varchar(30), e.g. local or s3 |
 | storage_key | varchar(1024), opaque, never absolute path |
-| status | UPLOADED/PROCESSING/PROCESSED/FAILED |
+| storage_state | STAGED/AVAILABLE/DELETE_PENDING/DELETED; processing outcome is derived from Jobs |
 | created_by | uuid FK users |
 | created_at | timestamptz immutable |
 | retention_until | timestamptz nullable |
@@ -278,79 +278,64 @@ A separate EAV table is not justified by current requirements. Use documents.met
 - Index document_versions(document_id, version_number DESC).
 - Index document_assets(document_version_id, asset_type).
 - RESTRICT physical deletion of source versions until cleanup/retention checks pass.
-- Workspace association immutable in P1.1.
+- Workspace is the security/tenant boundary. Legacy Project/course identifiers remain metadata or compatibility references until an explicit, data-verified mapping is approved; never infer Project = Workspace.
 - Optimistic locking on metadata edits and version promotion.
 - JSON metadata size/depth bounded; reject reserved keys status, workspaceId, storageKey, ownerId.
 
 ## 5. Document Lifecycle
 
-### 5.1 Canonical states
+### 5.1 Canonical Document lifecycle
 
-| State | Meaning | Terminal |
+Document status describes lifecycle/availability only. It MUST NOT mirror a processing Job or worker stage.
+
+| State | Meaning | Allowed next states |
 |---|---|---|
-| UPLOADED | Source binary durably stored and version created; not queued yet | No |
-| PENDING | Processing job accepted and waiting for worker | No |
-| PROCESSING | Worker has valid lease and is executing | No |
-| PROCESSED | Required parsing/normalization committed for current version | No |
-| FAILED | Processing exhausted or requires intervention | No |
-| ARCHIVED | Hidden from active library; source retained; reversible | No |
-| DELETED | Soft deleted; unavailable to normal reads; retention cleanup pending | Terminal for user actions |
+| ACTIVE | Document exists and is available subject to Workspace authorization; processing state comes from its latest applicable Job | ARCHIVED, DELETED |
+| ARCHIVED | Hidden from active library; source and derived artifacts retained; reversible before purge | ACTIVE, DELETED |
+| DELETED | Soft-deleted and unavailable to normal reads; cleanup/retention pending | No user transition |
 
-Document state and job state are different. Job states describe one execution (e.g. QUEUED/RUNNING/SUCCEEDED/FAILED/CANCELLED/RETRY_WAIT); document states describe the user-facing aggregate.
+`Document.status` is limited to `ACTIVE`, `ARCHIVED`, `DELETED`. Upload/processing readiness is a projection from the current `DocumentVersion` and its latest applicable Job.
 
-### 5.2 State transition diagram
+### 5.2 Document lifecycle transitions
 
 ~~~mermaid
 stateDiagram-v2
-  [*] --> UPLOADED
-  UPLOADED --> PENDING: enqueue processing
-  PENDING --> PROCESSING: worker lease
-  PROCESSING --> PROCESSED: output committed
-  PROCESSING --> FAILED: terminal processing error
-  FAILED --> PENDING: explicit retry
-  PROCESSED --> PENDING: reprocess current version
-  PROCESSED --> UPLOADED: new version uploaded
-  FAILED --> UPLOADED: new version uploaded
-  UPLOADED --> ARCHIVED: archive
-  PENDING --> ARCHIVED: archive and cancel dispatch
-  PROCESSING --> ARCHIVED: archive and request cancel
-  PROCESSED --> ARCHIVED: archive
-  FAILED --> ARCHIVED: archive
-  ARCHIVED --> UPLOADED: restore previous uploaded state
-  ARCHIVED --> PENDING: restore and requeue if required
-  ARCHIVED --> PROCESSED: restore previous processed state
-  UPLOADED --> DELETED: soft delete
-  PENDING --> DELETED: delete and cancel job
-  PROCESSING --> DELETED: delete and request cancel
-  PROCESSED --> DELETED: soft delete
-  FAILED --> DELETED: soft delete
+  [*] --> ACTIVE: Document + first Version accepted
+  ACTIVE --> ARCHIVED: archive
+  ARCHIVED --> ACTIVE: restore before purge
+  ACTIVE --> DELETED: soft delete
   ARCHIVED --> DELETED: soft delete
   DELETED --> [*]
 ~~~
 
+A new version or reprocess does not change `Document.status`; it creates an immutable version or Job and changes the processing projection only.
+
 ### 5.3 Invariants
 
-1. Only backend application services change Document.status.
-2. Every processing job references exactly one immutable document version.
-3. A late callback for an old version/job cannot overwrite the current version status.
+1. Only backend application services change `Document.status`.
+2. Every processing Job references exactly one immutable `documentVersionId`.
+3. A late callback for an old version/Job cannot overwrite the current version's processing projection.
 4. Archive does not delete source bytes or derived assets.
-5. Restore is allowed only before retention purge and restores prior lifecycle snapshot.
+5. Restore is allowed only before retention purge.
 6. Deleted documents are excluded from list, search, preview, download and new processing.
-7. Progress/attempts belong to job, not Document.
-8. Retry is explicit and policy-controlled; no arbitrary status patch.
+7. Progress, attempts, stage, retry timing and processing errors belong to Job, not Document.
+8. Retry creates a new Job linked by `replayOfJobId`; it does not mutate Document status or reopen a terminal Job.
 9. Physical purge is a separate retention operation.
 10. Workspace association cannot be changed through metadata PATCH.
 
 ### 5.4 Legacy status mapping
 
-| Existing value | Target | Migration |
+| Existing value | Target Document lifecycle / projection | Migration |
 |---|---|---|
-| UPLOADED | UPLOADED | direct |
-| PENDING | PENDING | reconcile whether job exists; otherwise UPLOADED |
-| PROCESSING | PROCESSING | reconcile active job/lease |
-| READY | PROCESSED | legacy API adapter may continue returning READY |
-| FAILED | FAILED | direct |
-| NEEDS_OCR | FAILED + errorCode OCR_REQUIRED | keep legacy value until OCR workflow contract is frozen |
+| UPLOADED | Document ACTIVE; version storage state AVAILABLE; no processing projection yet | Preserve source and infer version |
+| PENDING | Document ACTIVE; map to associated Job if one exists | Reconcile Job; do not persist as Document status |
+| PROCESSING | Document ACTIVE; Job RUNNING or QUEUED as verified | Reconcile lease/attempt |
+| READY | Document ACTIVE; processing projection COMPLETED | Legacy API adapter may continue returning READY |
+| FAILED | Document ACTIVE; processing projection FAILED | Preserve Job/error history where available |
+| NEEDS_OCR | Document ACTIVE; processing projection FAILED with OCR_REQUIRED or retryable OCR stage per policy | Preserve legacy value in compatibility adapter |
+| ARCHIVED / DELETED | Same lifecycle state | Map only when legacy evidence exists |
+
+`DocumentVersion` stores immutable source metadata and storage state; it does not duplicate the Job state machine. Processing outcome is resolved from Jobs.
 
 ### 5.5 Transition authorization
 
@@ -821,3 +806,8 @@ Risks: storage migration data loss, stale callback changing current state, cross
 - docs/architecture/09_SECURITY_AND_PERMISSION.md
 - docs/architecture/10_OBSERVABILITY_AND_ERROR_HANDLING.md
 - docs/architecture/11_PHASE_0_ARCHITECTURE_REVIEW.md
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
