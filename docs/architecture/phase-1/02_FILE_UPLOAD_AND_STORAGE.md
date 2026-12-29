@@ -405,7 +405,7 @@ Return 202 only after source object is durable and DocumentVersion + durable pro
     "id": "9f0f1d7e-6a88-4c50-b75b-2cb3f0f5c7d1",
     "title": "Architecture Notes",
     "filename": "architecture-notes.pdf",
-    "status": "PENDING",
+    "status": "ACTIVE",
     "currentVersion": {
       "id": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
       "versionNumber": 1,
@@ -416,6 +416,7 @@ Return 202 only after source object is durable and DocumentVersion + durable pro
   "upload": { "status": "STORED", "checksumVerified": true },
   "job": {
     "id": "job_opaque_id",
+    "jobType": "document.process",
     "status": "QUEUED",
     "statusUrl": "/api/v1/jobs/job_opaque_id"
   },
