@@ -354,7 +354,7 @@ Current public routes use /api/documents/**. Keep them as adapters during migrat
 
 ### 6.2 Conventions
 
-- UUID strings; timestamps ISO-8601 UTC.
+- Workspace, Document, DocumentVersion and Asset IDs use UUID strings; Job IDs remain opaque strings compatible with the existing `rag_ingest_jobs.id varchar(64)`. Timestamps use ISO-8601 UTC.
 - Pagination page=0-based, size default 20/max 100.
 - Allowlisted sort fields only.
 - Error envelope target: `{ success: false, error: { code, message, details }, requestId }`; response header `X-Request-ID` carries the same UUID. See [P1.13](13_API_ERROR_AND_CORRELATION_CONTRACT.md).
