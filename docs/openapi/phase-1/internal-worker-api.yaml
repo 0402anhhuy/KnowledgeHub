@@ -1371,7 +1371,8 @@
           "documentVersionId",
           "workspaceId",
           "pipelineVersion",
-          "source"
+          "source",
+          "derivedWriteCapability"
         ],
         "properties": {
           "jobId": {
@@ -1417,6 +1418,34 @@
           "options": {
             "type": "object",
             "additionalProperties": true
+          },
+          "derivedWriteCapability": {
+            "type": "object",
+            "required": [
+              "capability",
+              "expiresAt",
+              "maxObjectBytes",
+              "allowedMediaTypes"
+            ],
+            "properties": {
+              "capability": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "maxObjectBytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "allowedMediaTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },
