@@ -47,6 +47,8 @@
 4. Atomic job claims, lease fencing, delayed retry and idempotent side effects.
 5. Production secrets, service authentication, observability backend, retention and alert routing.
 
+Phase 1 contract-freeze decisions: Workspace is the tenant boundary; Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is separate; Project/course IDs remain metadata until a verified mapping ADR. Production object-storage provider, deployed schema/backfill evidence and operational controls remain implementation/deployment decisions.
+
 ## Recommended implementation sequence
 
 1. Resolve domain and storage decisions before finalizing the Document/DocumentVersion schema.
@@ -73,7 +75,10 @@
 | P1.9 | [Phase 1 Database Design](phase-1/09_PHASE_1_DATABASE_DESIGN.md) | Existing PostgreSQL schema inventory, additive DocumentVersion/Asset/Job design, integrity, indexes, persistence and safe migration plan | **Design proposal** — source-informed; no migration executed |
 | P1.10 | [Phase 1 Security & Permission Design](phase-1/10_PHASE_1_SECURITY_AND_PERMISSION.md) | JWT reuse, action-based permissions, Workspace isolation, internal service auth, API/file security, frontend boundaries and threat analysis | **Design proposal** — aligned with P0.6; no runtime controls changed |
 | P1.11 | [Phase 1 Testing, Observability & Deployment Design](phase-1/11_PHASE_1_TESTING_OBSERVABILITY_DEPLOYMENT.md) | Backend/Python/React testing, representative document fixtures, E2E, CI quality gates, structured logs/metrics and private Docker deployment topology | **Design proposal** — no tests, fixtures or runtime deployment changes made |
-| P1.12 | [Phase 1 Architecture Review](phase-1/12_PHASE_1_ARCHITECTURE_REVIEW.md) | Cross-document consistency, Phase 0 alignment, API/security/data ownership blockers, implementation feasibility and Board decision | **NEEDS REVISION** — P1.1–P1.10 contract remediation drafted; second-pass verification and remaining M0 artifacts pending |
-| Roadmap | [Phase 1 Implementation Roadmap](phase-1/PHASE_1_IMPLEMENTATION_ROADMAP.md) | Milestones M0–M6, tasks, dependencies, acceptance criteria, DoD and release gates | **Proposed plan** — start with M0; no runtime implementation authorized |
+| P1.12 | [Phase 1 Architecture Review](phase-1/12_PHASE_1_ARCHITECTURE_REVIEW.md) | Cross-document consistency, Phase 0 alignment, API/security/data ownership blockers, implementation feasibility and Board decision | **APPROVED WITH CONDITIONS** — M0 contract freeze closed; M1 Foundation may begin subject to schema/security/CI gates |
+| P1.13 | [API Error & Correlation Contract](phase-1/13_API_ERROR_AND_CORRELATION_CONTRACT.md) | Canonical success/error envelope, HTTP mapping, requestId, Job correlation and trace context | **Contract frozen** — runtime propagation remains to implement |
+| P1.14 | [Parser Stage & Error Catalog](phase-1/14_PARSER_STAGE_AND_ERROR_CATALOG.md) | Canonical pipeline stages, warnings/errors, retryability, completion and Derived Artifact Manifest | **Contract frozen** — runtime mapping remains to implement |
+| OpenAPI | [Public API 3.1](../openapi/phase-1/public-api.yaml) · [Internal Worker API 3.1](../openapi/phase-1/internal-worker-api.yaml) | Versioned browser-facing and private worker contracts | **Static structural validation passed** — formal OAS linter/contract tests are CI gates |
+| Roadmap | [Phase 1 Implementation Roadmap](phase-1/PHASE_1_IMPLEMENTATION_ROADMAP.md) | Milestones M0–M6, tasks, dependencies, acceptance criteria, DoD and release gates | **M0 closed** — M1 Foundation may begin with explicit exit conditions |
 
 Phase 1 documents extend the Phase 0 baseline. They must continue to distinguish verified current behavior from target architecture. Do not treat proposed tables/endpoints/states as implemented until code, migrations and tests provide evidence.
