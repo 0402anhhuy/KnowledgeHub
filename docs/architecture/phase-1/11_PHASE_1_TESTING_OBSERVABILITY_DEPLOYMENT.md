@@ -492,7 +492,6 @@ Illustrative JSON event:
   "service": "rag-service",
   "event": "document.processing.stage.completed",
   "requestId": "a7e0f3b2-7c11-4c9b-8b4c-88c71d80f3b2",
-  "correlationId": "opaque-job-or-batch-correlation",
   "traceId": null,
   "document_id": "opaque-id",
   "document_version_id": "opaque-version-id",
