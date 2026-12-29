@@ -7,7 +7,7 @@
 
 ## 1. Goals and invariants
 
-1. A request has one canonical correlation identifier named `requestId`.
+1. Each HTTP request has one canonical request identifier named `requestId`. A durable Job ID is the business correlation key across asynchronous processing.
 2. Every HTTP response emits `X-Request-ID`; every JSON success/error envelope repeats the same value as `requestId`.
 3. The public error envelope is stable and safe for clients. Raw exceptions and diagnostics remain in protected logs.
 4. HTTP status expresses transport/API outcome; stable `error.code` expresses machine-readable domain outcome.
@@ -74,9 +74,9 @@ Paginated responses put `items`, `page`, `size`, `totalElements`, `totalPages` a
 
 ### 3.2 Service-to-service propagation
 
-Spring forwards the accepted `X-Request-ID` to Python and internal worker calls. Python preserves it in logs and callbacks. If a background Job outlives the original HTTP request, each worker HTTP request has its own requestId and also records stable `jobId`, `attemptCount` and `documentVersionId` as structured correlation fields.
+Spring forwards the accepted `X-Request-ID` to Python and internal worker calls. Python preserves it in logs and callbacks. If a background Job outlives the original HTTP request, each worker HTTP request has its own requestId and also records stable `jobId`, `attemptCount` and `documentVersionId` as structured correlation fields. `correlationId` is optional and reserved for grouping multiple Jobs in one higher-level operation (for example a batch); it is not a synonym for requestId or traceId.
 
-Do not reuse the upload requestId as the only identifier for all future Job polling/callbacks. Job identity is a durable business correlation key; requestId is per HTTP request.
+Do not reuse the upload requestId as the only identifier for all future Job polling/callbacks. Job identity (`jobId`) is the durable business correlation key; `requestId` is per HTTP request.
 
 ### 3.3 W3C trace context
 
@@ -88,7 +88,7 @@ Do not reuse the upload requestId as the only identifier for all future Job poll
 
 ### 3.4 Logging
 
-Structured logs SHOULD include: `timestamp`, `level`, `service`, `environment`, `requestId`, `traceId` when available, `jobId`, `attemptCount`, `documentId`, `documentVersionId`, `stage`, `errorCode`, `durationMs`.
+Structured logs SHOULD include: `timestamp`, `level`, `service`, `environment`, `requestId`, `traceId` when available, `jobId`, `attemptCount`, `documentId`, `documentVersionId`, `stage`, `errorCode`, `durationMs`. Include `correlationId` only for a multi-Job operation such as a batch.
 
 Do not use requestId, jobId, documentId, userId, filename or workspaceId as metric labels. They create high-cardinality metrics and may leak sensitive relationships.
 
