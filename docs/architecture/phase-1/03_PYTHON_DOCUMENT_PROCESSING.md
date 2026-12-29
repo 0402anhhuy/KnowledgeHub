@@ -151,13 +151,13 @@ flowchart TB
 
 ### 3.2 Boundary and ownership rules
 
-1. Spring remains the authority for document/version ownership, workspace membership, access decisions and durable job lifecycle.
+1. Spring remains the authority for document/version ownership, Workspace membership, access decisions, durable Job lifecycle and relational DocumentAsset catalog.
 2. Python receives a server-to-server authenticated request containing opaque document/version identifiers and a short-lived source-read capability or equivalent authenticated source reference.
 3. Python must not accept arbitrary local paths, bucket names, object keys or user-controlled URLs from a processing request.
-4. Python may persist derived processing artifacts only through a scoped artifact port; original binary remains owned by the P1.2 storage boundary.
+4. Python may write immutable derived objects only through a scoped artifact port. It returns a manifest containing jobId, documentId, documentVersionId, workspaceId, schemaVersion, pipelineVersion, assetId/type, object reference, mediaType, sizeBytes and SHA-256. Spring validates lease and resource tuple, verifies object metadata/checksum, inserts document_assets (NORMALIZED_DOCUMENT is one asset_type), sets rag_ingest_jobs.result_asset_id and only then marks Job COMPLETED. Python never writes business tables or completes the Job itself.
 5. Chunking, embedding, retrieval-index updates and status transitions remain separate stages after a valid normalized result is produced.
 6. A parser must be deterministic with respect to the same input bytes, parser version and configuration where the underlying library permits it.
-7. The processing result is immutable for a given document version + processing profile version. Reprocessing creates a new processing attempt/result revision; it must not silently mutate the source version.
+7. The normalized artifact is immutable and registered as a NORMALIZED_DOCUMENT row in document_assets for an exact Job + DocumentVersion + schemaVersion + pipelineVersion. MVP has no separate processing_results table; reprocessing creates a new Job and immutable asset revision without mutating source bytes.
 
 ## 4. Processing Pipeline
 
@@ -742,3 +742,8 @@ Adopt a **modular Document Processing capability inside the existing Python RAG 
 - Do not introduce a second processing microservice, broker, parser vendor lock-in or LLM dependency in P1.3.
 
 **P1.3 outcome:** a replaceable, testable parser platform that can add formats and extraction capabilities without rewriting the ingest worker or retrieval pipeline.
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
