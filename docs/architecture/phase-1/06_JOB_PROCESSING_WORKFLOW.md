@@ -892,8 +892,9 @@ These endpoints are internal-only and service-authenticated. Exact URL naming ca
 | POST | \`/api/internal/v1/worker/jobs/{jobId}/complete\` | Submit result refs and completion summary |
 | POST | \`/api/internal/v1/worker/jobs/{jobId}/fail\` | Submit normalized failure |
 | GET | \`/api/internal/v1/worker/jobs/{jobId}/cancellation\` | Check cancellation intent |
+| POST | \`/api/internal/v1/worker/jobs/{jobId}/release\` | Release claim during graceful shutdown |
 
-All worker writes require jobId, attemptCount and leaseToken; Spring validates the current lease. Internal endpoints are not exposed through the public browser API.
+All worker writes require jobId, attemptCount and leaseToken; Spring validates the current lease. The claim response includes exact-version SourceReadCapability and job/version/attempt-scoped DerivedWriteCapability as specified in P1.2 §5.7 and P1.14. Internal endpoints are not exposed through the public browser API.
 
 **Claim request/response**
 
@@ -901,29 +902,34 @@ All worker writes require jobId, attemptCount and leaseToken; Spring validates t
 {
   "workerId": "rag-worker-02",
   "capabilities": ["document.process:v1"],
-  "maxWaitSeconds": 10
+  "leaseSeconds": 90
 }
 ~~~
 
 ~~~json
 {
-  "job": {
-    "id": "job-opaque-id",
-    "jobType": "document.process",
-    "jobVersion": 1,
-    "attemptCount": 1,
-    "leaseToken": "opaque-secret-token",
-    "leaseExpiresAt": "2026-12-29T10:01:00Z",
-    "documentId": "document-uuid",
-    "documentVersionId": "version-uuid",
-    "sourceCapability": "short-lived-scoped-capability",
-    "options": {
-      "processingProfile": "balanced",
-      "languageHints": ["vi", "en"]
-    }
+  "jobId": "job-opaque-id",
+  "leaseToken": "opaque-secret-token",
+  "attemptCount": 1,
+  "documentId": "document-uuid",
+  "documentVersionId": "version-uuid",
+  "workspaceId": "workspace-uuid",
+  "pipelineVersion": "1.0.0",
+  "source": {
+    "readCapability": "short-lived-exact-version-read-capability",
+    "expiresAt": "2026-12-29T10:01:00Z"
+  },
+  "derivedWriteCapability": {
+    "capability": "short-lived-job-version-attempt-write-capability",
+    "expiresAt": "2026-12-29T10:01:00Z",
+    "maxObjectBytes": 52428800,
+    "allowedMediaTypes": ["application/json", "image/png", "image/jpeg"]
+  },
+  "options": {
+    "processingProfile": "balanced",
+    "languageHints": ["vi", "en"]
   }
 }
-~~~
 
 No available job returns 204 or a bounded empty response. Claim must not return a job the worker did not atomically reserve.
 
