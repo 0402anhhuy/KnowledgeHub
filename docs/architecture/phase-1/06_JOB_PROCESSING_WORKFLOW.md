@@ -375,7 +375,7 @@ Illustrative internal payload (not a public browser request):
 
 ~~~json
 {
-  "jobId": "job-uuid",
+  "id": "job-opaque-id",
   "jobType": "document.process",
   "jobVersion": 1,
   "workspaceId": "workspace-uuid",
@@ -801,7 +801,7 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
 
 ~~~json
 {
-  "jobId": "job-uuid",
+  "id": "job-opaque-id",
   "jobType": "document.process",
   "status": "QUEUED",
   "documentId": "document-uuid",
@@ -815,7 +815,7 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
 
 ~~~json
 {
-  "jobId": "job-uuid",
+  "id": "job-opaque-id",
   "jobType": "document.process",
   "jobVersion": 1,
   "status": "RUNNING",
@@ -901,7 +901,7 @@ All worker writes require jobId, attemptCount and leaseToken; Spring validates t
 ~~~json
 {
   "job": {
-    "jobId": "job-uuid",
+    "id": "job-opaque-id",
     "jobType": "document.process",
     "jobVersion": 1,
     "attemptCount": 1,
