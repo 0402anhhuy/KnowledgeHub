@@ -282,7 +282,7 @@ Claim request:
 {
   "workerId": "rag-worker-3",
   "capabilities": ["pdf", "docx", "xlsx", "ocr"],
-  "leaseSeconds": 90
+  "leaseSeconds": 60
 }
 ~~~
 
