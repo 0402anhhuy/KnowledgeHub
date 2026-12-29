@@ -931,6 +931,7 @@ All worker writes require jobId, attemptCount and leaseToken; Spring validates t
     "languageHints": ["vi", "en"]
   }
 }
+~~~
 
 No available job returns 204 or a bounded empty response. Claim must not return a job the worker did not atomically reserve.
 
@@ -942,7 +943,7 @@ Stage values MUST use the canonical catalog in [P1.14 — Parser Stage & Error C
 {
   "attemptCount": 1,
   "leaseToken": "opaque-secret-token",
-  "stage": "ocr_layout_assets",
+  "stage": "OCR",
   "progress": 0.42,
   "stageProgress": {
     "completed": 12,
