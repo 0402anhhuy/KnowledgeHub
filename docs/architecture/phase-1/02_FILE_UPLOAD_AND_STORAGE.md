@@ -125,14 +125,14 @@ Ownership:
 - Spring: authentication, action authorization, content policy, duplicate decision, DocumentVersion, storage reference and job acceptance.
 - FileStoragePort: provider-neutral object operations.
 - Object storage: private immutable originals and derived objects.
-- Python: processing only; receives exact version-scoped read capability or authenticated stream.
+- Python: processing only; receives exact version-scoped read capability or authenticated stream; cannot create relational Asset/Result rows or mark a Job complete directly.
 - PostgreSQL: source of truth for Document, DocumentVersion, idempotency and job metadata.
 
-No browser-to-Python, browser-to-bucket or Python-to-PostgreSQL business writes.
+No browser-to-Python, browser-to-bucket or Python-to-PostgreSQL business writes. Spring owns Document, DocumentVersion, Job and relational Result/Asset registration; Object Storage owns immutable bytes; Python writes only through scoped artifact capabilities and submits a manifest for Spring verification.
 
 ### 3.3 Python source access
 
-Python reads the exact documentVersionId attached to the job. It must not construct object keys from filenames or trust client sourcePath.
+Python reads the exact documentVersionId attached to the Job. It must not construct object keys from filenames or trust client sourcePath. Spring issues a short-lived exact-object read capability at claim time; derived writes are restricted to that Job/version output scope. Python returns opaque object references, checksums, media types, sizes and lineage in a manifest; Spring verifies and registers each row in document_assets before Job completion.
 
 - S3-compatible: mint a short-lived read-only presigned GET for the exact private object/version at worker claim time, not when the job is enqueued. Send only through authenticated internal dispatch; never return to browser or log it.
 - Local development: use authenticated Spring internal streaming endpoint. Do not pass host absolute paths between containers. A shared mount is an optional explicit dev optimization only if mount contract is identical.
@@ -161,7 +161,7 @@ sequenceDiagram
   BE->>DB: reserve idempotency intent
   BE->>ST: put immutable object
   ST-->>BE: opaque reference + verified checksum
-  BE->>DB: transaction Document + Version + Job/outbox
+  BE->>DB: transaction Document(ACTIVE) + Version + Job(QUEUED) + outbox
   DB-->>BE: commit
   BE-->>FE: 202 Accepted + IDs
   JOB->>PY: dispatch exact version
@@ -743,3 +743,8 @@ Risks: duplicate upload paths, inconsistent limits, heap pressure, local-volume 
 - docs/architecture/09_SECURITY_AND_PERMISSION.md
 - docs/architecture/10_OBSERVABILITY_AND_ERROR_HANDLING.md
 - docs/architecture/phase-1/01_DOCUMENT_MANAGEMENT.md
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
