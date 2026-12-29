@@ -569,7 +569,6 @@ The following is the normative v1.0.0 structural contract. Application-level val
         { "$ref": "#/$defs/baseBlock" },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": ["type", "items"],
           "properties": {
             "type": { "const": "list" },
@@ -600,7 +599,6 @@ The following is the normative v1.0.0 structural contract. Application-level val
         { "$ref": "#/$defs/baseBlock" },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": ["type", "rows", "rowCount", "columnCount"],
           "properties": {
             "type": { "const": "table" },
@@ -645,7 +643,6 @@ The following is the normative v1.0.0 structural contract. Application-level val
         { "$ref": "#/$defs/baseBlock" },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": ["type", "assetId"],
           "properties": {
             "type": { "enum": ["image", "figure"] },
@@ -664,7 +661,6 @@ The following is the normative v1.0.0 structural contract. Application-level val
         { "$ref": "#/$defs/baseBlock" },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": ["type", "representation"],
           "properties": {
             "type": { "const": "equation" },
@@ -682,7 +678,6 @@ The following is the normative v1.0.0 structural contract. Application-level val
         { "$ref": "#/$defs/baseBlock" },
         {
           "type": "object",
-          "additionalProperties": false,
           "required": ["type", "text", "ocr"],
           "properties": {
             "type": { "const": "ocr_text" },
