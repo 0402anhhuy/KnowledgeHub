@@ -41,11 +41,11 @@
 
 ## Decisions intentionally left open
 
-1. Whether Academy `Project` is a legacy one-to-one alias for `Workspace`, a distinct aggregate, or a presentation view. Current schema/source does not prove a 1:1 relationship; do not infer one from the legacy README.
-2. The canonical document lifecycle and mapping to legacy `Document` and `RagDocument` statuses.
-3. Production object-storage provider and migration from local staging paths to immutable shared object references.
-4. Atomic job claims, lease fencing, delayed retry and idempotent side effects.
-5. Production secrets, service authentication, observability backend, retention and alert routing.
+1. Production object-storage provider and migration from local staging paths to immutable shared object references.
+2. Actual deployed PostgreSQL schema/data inventory and row-by-row legacy backfill evidence (M1.1/M1.2).
+3. Operational upload/parser/resource limits and malware scanner selection.
+4. Production secret-manager/workload identity, rotation, observability backend, retention and alert routing.
+5. Formal OpenAPI 3.1 CI lint and generated contract tests; specs are structurally validated but no external meta-schema linter was run in this documentation pass.
 
 Phase 1 contract-freeze decisions: Workspace is the tenant boundary; Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is separate; Project/course IDs remain metadata until a verified mapping ADR. Production object-storage provider, deployed schema/backfill evidence and operational controls remain implementation/deployment decisions.
 
