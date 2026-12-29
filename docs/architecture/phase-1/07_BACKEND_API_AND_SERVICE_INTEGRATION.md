@@ -329,17 +329,8 @@ Completion request:
 {
   "leaseToken": "opaque-fencing-token",
   "documentVersionId": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
-  "normalizedDocument": {
-    "assetId": "asset_normalized_123",
-      "pipelineVersion": "1.0.0",
-      "checksumSha256": "sha256:...",
-    "schemaVersion": "1.0.0",
-    "checksum": "sha256:..."
-  },
-  "assetsManifest": {
-    "objectId": "obj_assets_manifest_123",
-    "assetCount": 8
-  },
+  "manifestRef": "artifactref:opaque-manifest",
+  "manifestChecksumSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
   "chunkSummary": {
     "chunkCount": 142,
     "chunkerVersion": "1.0.0"
@@ -347,7 +338,7 @@ Completion request:
 }
 ~~~
 
-Python returns references and measured metadata, not a large normalized JSON body or binary through the Job table. Spring verifies references and persists the result projection. If object storage and PostgreSQL cannot share a transaction, use manifest verification and orphan cleanup.
+Python returns a scoped manifest reference and checksum, not a large normalized JSON body or binary through the Job table. Spring loads and validates the normative P1.14 manifest, verifies object integrity and the exact Workspace/Document/Version/Job/attempt tuple, registers document_assets and result_asset_id in one DB transaction, and only then marks Job COMPLETED. If object storage and PostgreSQL cannot share a transaction, use manifest verification and orphan cleanup.
 
 ## 6. Python FastAPI Internal API
 
