@@ -466,6 +466,8 @@ Server resolves documentVersionId from the route and validates that the version 
 
 ### 8.1 Public error envelope
 
+The normative envelope, HTTP mapping, retryability and request correlation rules are defined in [P1.13 — API Error & Correlation Contract](13_API_ERROR_AND_CORRELATION_CONTRACT.md). The abbreviated example below is illustrative only.
+
 ~~~json
 {
   "success": false,
@@ -664,140 +666,34 @@ sequenceDiagram
 
 ### 12.1 Source of truth
 
-- Maintain public OpenAPI 3.1 at docs/api/openapi-public-v1.yaml (or another approved canonical API-contract directory).
-- Maintain internal worker OpenAPI 3.1 at docs/api/openapi-internal-worker-v1.yaml.
-- Public spec excludes internal endpoints and secrets.
-- FastAPI generated OpenAPI is private/development-only; production docs are disabled or protected.
-- Spring OpenAPI generation (e.g. Springdoc) is an implementation choice, not assumed installed.
-- CI compares generated schemas with committed contract and checks additive/ breaking changes.
-- Generate TypeScript client types only after contract stabilization.
+The committed, versioned OpenAPI 3.1 documents are the normative target wire contracts:
 
-### 12.2 OpenAPI excerpt — public upload and Job status
+- Public Spring API: [docs/openapi/phase-1/public-api.yaml](../../openapi/phase-1/public-api.yaml).
+- Private Spring worker API: [docs/openapi/phase-1/internal-worker-api.yaml](../../openapi/phase-1/internal-worker-api.yaml).
+- Canonical error envelope and request correlation: [P1.13](13_API_ERROR_AND_CORRELATION_CONTRACT.md).
+- Canonical parser stage/error vocabulary: [P1.14](14_PARSER_STAGE_AND_ERROR_CATALOG.md).
 
-~~~yaml
-openapi: 3.1.0
-info:
-  title: KnowledgeHub Public API
-  version: 1.0.0
-servers:
-  - url: /api/v1
-security:
-  - bearerAuth: []
-paths:
-  /workspaces/{workspaceId}/documents:
-    post:
-      operationId: uploadWorkspaceDocument
-      summary: Upload a document and enqueue processing
-      parameters:
-        - in: path
-          name: workspaceId
-          required: true
-          schema: { type: string, format: uuid }
-        - in: header
-          name: Idempotency-Key
-          required: true
-          schema: { type: string, minLength: 16, maxLength: 128 }
-        - in: header
-          name: X-Request-ID
-          required: false
-          schema: { type: string, format: uuid }
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required: [file]
-              properties:
-                file: { type: string, format: binary }
-                title: { type: string, maxLength: 200 }
-                description: { type: string, maxLength: 2000 }
-                metadata: { type: object, additionalProperties: true }
-      responses:
-        "202":
-          description: Document version stored and durable Job accepted
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/UploadAccepted" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "413": { $ref: "#/components/responses/PayloadTooLarge" }
-        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
-        "503": { $ref: "#/components/responses/ServiceUnavailable" }
-  /jobs/{jobId}:
-    get:
-      operationId: getProcessingJob
-      parameters:
-        - in: path
-          name: jobId
-          required: true
-          schema: { type: string, minLength: 1 }
-      responses:
-        "200":
-          description: Job state and progress
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/JobResponse" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/NotFound" }
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  schemas:
-    UploadAccepted:
-      type: object
-      required: [success, data, requestId]
-      properties:
-        success: { type: boolean, const: true }
-        requestId: { type: string, format: uuid }
-        data:
-          type: object
-          required: [document, job]
-          properties:
-            document: { type: object }
-            job: { $ref: "#/components/schemas/JobSummary" }
-    JobSummary:
-      type: object
-      required: [id, status, documentId, documentVersionId]
-      properties:
-        id: { type: string }
-        status:
-          type: string
-          enum: [PENDING, QUEUED, RUNNING, RETRYING, COMPLETED, FAILED, CANCELLED]
-        documentId: { type: string, format: uuid }
-        documentVersionId: { type: string, format: uuid }
-    JobResponse:
-      type: object
-      required: [success, data, requestId]
-      properties:
-        success: { type: boolean, const: true }
-        requestId: { type: string, format: uuid }
-        data: { $ref: "#/components/schemas/JobSummary" }
-  responses:
-    BadRequest: { description: Invalid request }
-    Unauthorized: { description: Authentication required }
-    Forbidden: { description: Action not allowed }
-    NotFound: { description: Resource unavailable }
-    Conflict: { description: State or idempotency conflict }
-    PayloadTooLarge: { description: Upload exceeds policy }
-    UnsupportedMediaType: { description: Unsupported file type }
-    ServiceUnavailable: { description: Required service unavailable }
-~~~
+Public spec includes only browser-facing Spring routes and bearer JWT security. Internal spec contains only Spring worker routes and the dedicated `X-Worker-Service-Key`; it MUST NOT be published to browser clients or public API documentation. Python FastAPI's generated schema is private/development-only and does not define a second Job control plane.
 
-This is an excerpt, not a complete generated OpenAPI file. Full specification must enumerate every public/internal operation, schemas, headers, errors, security requirements, multipart limits and deprecation metadata before implementation is contract-complete.
+The specs are JSON-formatted YAML (valid YAML 1.2) to keep deterministic parsing and avoid YAML indentation ambiguity. They are OpenAPI 3.1.0 target contracts, not generated proof of current runtime endpoints.
+
+### 12.2 Contract inventory and compatibility
+
+The public spec covers Document upload/list/detail/metadata/archive/restore/delete, source download/preview, immutable versions, exact-version reprocess, processing projection, normalized artifact/asset access, Job detail/history/events/cancel/retry.
+
+The internal spec covers atomic claim, heartbeat, progress, completion manifest, normalized failure, cancellation check and graceful lease release. Every worker mutation requires the current attempt and lease token; the receiver authenticates the Python worker with the separate `X-Worker-Service-Key`.
+
+The single initial processing submission is upload acceptance (Document + Version + first Job). Reprocessing is version-scoped. There is no generic public `POST /jobs` and no Python-owned durable Job API.
 
 ### 12.3 Documentation and CI gates
 
-- Validate YAML syntax and OpenAPI 3.1 schema.
+- Parse both committed JSON-compatible YAML files and validate OpenAPI 3.1 schema (e.g. Redocly CLI or Spectral in CI).
 - Validate example JSON against schemas.
 - Generate Spring/TypeScript models or run schema-diff checks.
 - Contract-test Spring ↔ Python worker payloads.
-- Ensure internal routes never appear in public OpenAPI.
+- Ensure internal routes never appear in public OpenAPI; ensure all path parameters are declared and operationIds are unique.
+- Validate every public error response against P1.13 ErrorEnvelope and worker errors against the internal safe error schema.
+- Validate stage/error enum values against P1.14.
 - Document 2xx, 4xx and relevant 5xx for every public operation.
 - Mark legacy routes deprecated only after replacement and migration window exist.
 
