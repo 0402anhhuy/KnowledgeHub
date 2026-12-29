@@ -519,6 +519,8 @@ No runtime implementation should begin until all P0 rows are closed. Parallel wo
 
 ## 8.1 P1.1–P1.10 Contract Remediation Pass — 29/12/2026
 
+The findings in §3 are the original pre-remediation snapshot; where a finding is addressed below, the revised P1.1–P1.10 documents are normative for the second-pass check.
+
 A focused documentation remediation pass has now been applied to all ten design documents. This is a **document-level correction**, not implementation or runtime verification.
 
 | P0 finding | Remediation applied | Evidence location | Re-review status |
