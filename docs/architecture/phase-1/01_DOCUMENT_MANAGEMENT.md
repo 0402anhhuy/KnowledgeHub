@@ -357,7 +357,7 @@ Current public routes use /api/documents/**. Keep them as adapters during migrat
 - UUID strings; timestamps ISO-8601 UTC.
 - Pagination page=0-based, size default 20/max 100.
 - Allowlisted sort fields only.
-- Error envelope target: {code, message, requestId, details}.
+- Error envelope target: `{ success: false, error: { code, message, details }, requestId }`; response header `X-Request-ID` carries the same UUID. See [P1.13](13_API_ERROR_AND_CORRELATION_CONTRACT.md).
 - Idempotency-Key on upload and retryable create.
 - Never expose storage path/key, absolute path, parser stack trace or secret.
 - WorkspaceId in path is a selector, not proof of permission.
