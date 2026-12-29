@@ -62,6 +62,11 @@ All requested Phase 1 design files were fetched from the review branch:
 9. \`09_PHASE_1_DATABASE_DESIGN.md\`
 10. \`10_PHASE_1_SECURITY_AND_PERMISSION.md\`
 11. \`11_PHASE_1_TESTING_OBSERVABILITY_DEPLOYMENT.md\`
+12. \`12_PHASE_1_ARCHITECTURE_REVIEW.md\` (second-pass reassessment)
+13. \`13_API_ERROR_AND_CORRELATION_CONTRACT.md\`
+14. \`14_PARSER_STAGE_AND_ERROR_CATALOG.md\`
+15. \`docs/openapi/phase-1/public-api.yaml\`
+16. \`docs/openapi/phase-1/internal-worker-api.yaml\`
 
 Phase 0 cross-reference set:
 - P0.1 codebase audit.
@@ -543,7 +548,7 @@ Related high-priority clarifications also applied:
 
 **What this pass does not prove:** OpenAPI files have not yet been generated/linted; database DDL/FK types have not been rehearsed against a deployed schema snapshot; credential enforcement, permission policies, object-store capabilities, worker callbacks, frontend behavior and end-to-end flows have not been implemented or tested. P1.11's test/deployment design was not changed in this pass.
 
-**Board disposition:** keep **NEEDS REVISION** until the second-pass document consistency checks pass and remaining M0 artifacts (OpenAPI, error envelope, parser stage/error catalog and migration evidence inputs) are completed. Do not interpret this remediation record as implementation approval.
+**Historical first-pass disposition:** NEEDS REVISION. This was superseded by the second-pass assessment in §8.2, which closes M0 documentation contracts and grants APPROVED WITH CONDITIONS for M1 Foundation; runtime and migration gates remain mandatory.
 
 ## 8.2 Second-pass Architecture Review — 29/12/2026
 
