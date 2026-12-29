@@ -517,6 +517,28 @@ flowchart TD
 
 No runtime implementation should begin until all P0 rows are closed. Parallel work on test harnesses and synthetic fixture generators may begin after toolchain/contract ownership is agreed, but must not encode unresolved API/status assumptions.
 
+## 8.1 P1.1–P1.10 Contract Remediation Pass — 29/12/2026
+
+A focused documentation remediation pass has now been applied to all ten design documents. This is a **document-level correction**, not implementation or runtime verification.
+
+| P0 finding | Remediation applied | Evidence location | Re-review status |
+|---|---|---|---|
+| P1-ARB-01 — Document vs Job lifecycle | Document lifecycle limited to ACTIVE/ARCHIVED/DELETED; processing readiness is a Job-derived projection; upload example corrected | P1.1, P1.6, P1.7, P1.8, P1.9 | Pending consistency verification |
+| P1-ARB-02 — Internal worker route | Canonical route selected as /api/internal/v1/worker/jobs/... and references aligned | P1.6, P1.7, P1.10 | Pending consistency verification |
+| P1-ARB-03 — Job DTO/type | Canonical fields jobType, attemptCount, availableAt, replayOfJobId and document.process adopted in the affected contracts | P1.6, P1.7, P1.8, P1.9 | Pending consistency verification; ID type/envelope still require final schema validation |
+| P1-ARB-04 — Duplicate processing submission | Initial upload creates the first durable Job; explicit reprocess is version-scoped; generic POST /jobs and duplicate submit path removed from target inventory | P1.1, P1.2, P1.6, P1.7, P1.8, P1.10 | Pending consistency verification |
+| P1-ARB-05 — Directional service authentication | Spring→Python and Python→Spring use separate identities/credentials and fail-closed requirements | P1.7, P1.10 | Documentation aligned; implementation remains unverified |
+| P1-ARB-06 — Result/Asset ownership | document_assets is the required relational catalog; NORMALIZED_DOCUMENT is an asset type; Spring verifies/registers manifest before Job completion; no MVP processing_results table | P1.1–P1.5, P1.7, P1.9 | Pending consistency verification |
+
+Related high-priority clarifications also applied:
+- Workspace is the Phase 1 security tenant. Project/course identifiers remain legacy metadata/compatibility references; no automatic Project = Workspace mapping is assumed.
+- Python writes only immutable derived objects through scoped capabilities and submits a manifest. Spring validates the current lease, exact version/workspace lineage and object integrity before catalog registration.
+- React consumes Spring's public Document lifecycle and Job-derived processing projection; it never calls worker or Object Storage APIs.
+
+**What this pass does not prove:** OpenAPI files have not yet been generated/linted; database DDL/FK types have not been rehearsed against a deployed schema snapshot; credential enforcement, permission policies, object-store capabilities, worker callbacks, frontend behavior and end-to-end flows have not been implemented or tested. P1.11's test/deployment design was not changed in this pass.
+
+**Board disposition:** keep **NEEDS REVISION** until the second-pass document consistency checks pass and remaining M0 artifacts (OpenAPI, error envelope, parser stage/error catalog and migration evidence inputs) are completed. Do not interpret this remediation record as implementation approval.
+
 ## 9. Final Approval Criteria
 
 The Board may change the decision to **APPROVED WITH CONDITIONS** when:
