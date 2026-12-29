@@ -204,7 +204,91 @@ Worker progress payload uses:
 - P1.8 maps codes to accessible UI labels/actions.
 - Additive codes may be introduced without breaking clients; renaming/removing a code requires a versioned compatibility mapping and contract tests.
 
-## 9. Acceptance checklist
+## 10. Derived Artifact Manifest — Normative Registration Contract
+
+The worker publishes derived objects through the P1.2 scoped artifact-write capability, then submits one immutable manifest reference to Spring. This is the single handoff contract across P1.3–P1.7 and P1.9.
+
+### 10.1 Manifest envelope
+
+The manifest is stored as a private JSON object. It is not returned directly to browser clients.
+
+~~~json
+{
+  "manifestVersion": "1.0.0",
+  "workspaceId": "cc7cda21-13a4-4a0e-9f40-2a72b8d6f301",
+  "documentId": "9f0f1d7e-6a88-4c50-b75b-2cb3f0f5c7d1",
+  "documentVersionId": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
+  "jobId": "job_opaque_id",
+  "attemptCount": 1,
+  "sourceChecksumSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "pipelineVersion": "1.0.0",
+  "normalizedDocument": {
+    "assetId": "7b83e4c8-447d-4b2a-93c6-8f4e6bde9001",
+    "assetType": "NORMALIZED_DOCUMENT",
+    "normalizedDocumentId": "ndoc-opaque-id",
+    "schemaVersion": "1.0.0",
+    "storageRef": "artifactref:opaque-normalized",
+    "mediaType": "application/json",
+    "sizeBytes": 245760,
+    "checksumSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "assets": [
+    {
+      "assetId": "7b83e4c8-447d-4b2a-93c6-8f4e6bde9002",
+      "assetType": "EXTRACTED_IMAGE",
+      "ordinal": 0,
+      "kind": "image",
+      "storageRef": "artifactref:opaque-image-0",
+      "mediaType": "image/png",
+      "sizeBytes": 184320,
+      "checksumSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "metadata": {
+        "pageNumber": 3,
+        "width": 1600,
+        "height": 900
+      }
+    }
+  ],
+  "chunkSummary": {
+    "chunkCount": 86,
+    "chunkerVersion": "1.0.0"
+  },
+  "warningCodes": ["OCR_LOW_CONFIDENCE_PAGE"]
+}
+~~~
+
+### 10.2 Normative field and ownership rules
+
+- `assetId` is an opaque UUID string backed by `document_assets.id`; normalized schema may represent it as a string. Clients must not parse it.
+- `storageRef` is an internal, short-lived or service-resolvable opaque reference. It is not a bucket, object key, filesystem path, public URL or credential.
+- `assetType` uses the P1.9 catalog vocabulary. `NORMALIZED_DOCUMENT` is mandatory; other rows describe extracted assets.
+- Each asset has immutable size, media type and SHA-256 checksum. `ordinal` is unique within `jobId + assetType`.
+- Every manifest is bound to exactly one Workspace, Document, DocumentVersion, Job and attempt. Spring compares these values with persisted records and the current lease; worker-provided IDs are not authorization proof.
+- The normalized JSON object's own source descriptor checksum must match the immutable DocumentVersion source checksum; the artifact checksum describes the derived JSON bytes and is a separate value.
+- `warningCodes` and `chunkSummary` are bounded metadata. No source text, OCR text, stack trace or provider response is included.
+- Python creates immutable object bytes and manifest only. Spring resolves scoped refs, verifies object HEAD/checksum/size/media type, validates normalized schema and asset lineage, then inserts all `document_assets` rows and sets `rag_ingest_jobs.result_asset_id` in one DB transaction.
+- Job becomes COMPLETED only after that transaction succeeds and all profile-required downstream stages are complete.
+- A manifest with stale lease, mismatched tenant/version/job, duplicate conflicting asset ID, missing object or checksum mismatch is rejected. Unreferenced objects are eligible for idempotent orphan cleanup.
+- MVP does not create a separate `processing_results` table. The NORMALIZED_DOCUMENT row is the result catalog record; Job stores a pointer and bounded summary.
+
+### 10.3 Worker completion callback
+
+The callback carries only a scoped manifest reference and its checksum, not a second independently-authored asset list:
+
+~~~json
+{
+  "attemptCount": 1,
+  "leaseToken": "opaque-fencing-token",
+  "documentVersionId": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
+  "manifestRef": "artifactref:opaque-manifest",
+  "manifestChecksumSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+}
+~~~
+
+Spring reads and validates the manifest through the scoped artifact port. The callback is idempotent for the same Job + attempt + manifest checksum.
+
+
+## 11. Acceptance checklist
 
 - [ ] Every processing stage emits only a canonical stage code.
 - [ ] Job status and Document status remain separate from stage.
