@@ -27,7 +27,7 @@ Out of scope: parser/OCR/layout implementation, normalized schema, chunking/embe
 | Source | Verified behavior | Impact |
 |---|---|---|
 | backend/.../DocumentServiceImpl.java | upload() validates original filename and extension allowlist, writes under app.storage.upload-dir, persists absolute storagePath, then calls RAG with file.getBytes(). | Replace filesystem dependency with FileStoragePort; stream once; do not persist absolute path as canonical locator. |
-| AcademyDocumentController.java | POST /api/documents/upload accepts multipart file/workspaceId/courseCode/sessionId; calls requireReadAccess; returns 201. | Keep as legacy adapter; canonical upload must require document:create, not read-only access. |
+| AcademyDocumentController.java | POST /api/documents/upload accepts multipart file/workspaceId/courseCode/sessionId; calls requireReadAccess; returns 201. | Keep as legacy adapter; canonical upload must require document:upload, not read-only access. |
 | DocumentCreateRequest.java | Client may send storagePath and file size. | Client must not assign storage reference or authoritative size. |
 | DocumentUpdateRequest.java | Client may send storagePath, status and chunkCount. | Remove server-owned fields from write DTO. |
 | DocumentResponse.java | Public response contains storagePath. | New public DTO must omit path/key/bucket; deprecate legacy field. |
@@ -154,7 +154,7 @@ sequenceDiagram
   participant PY as Python
   User->>FE: Select file
   FE->>BE: multipart + JWT + Idempotency-Key
-  BE->>AUTH: authorize document:create
+  BE->>AUTH: authorize document:upload
   AUTH-->>BE: allow
   BE->>VAL: stream size/type/hash inspection
   VAL-->>BE: validated metadata
@@ -178,7 +178,7 @@ Intent states must be recoverable: RESERVED, STORED, COMMITTED, FAILED/EXPIRED. 
 ### 4.1 Pipeline
 
 1. Authenticate user.
-2. Resolve workspace and authorize document:create before expensive upload.
+2. Resolve workspace and authorize document:upload before expensive upload.
 3. Enforce request/multipart limits at ingress and Spring.
 4. Validate presence, non-empty bytes, normalized filename and extension.
 5. Stream to staging/quarantine while calculating actual byte count and SHA-256; abort once limit exceeded.
@@ -433,7 +433,7 @@ Never return storage key, bucket, endpoint, local path, presigned URL or service
 
 | Method | Endpoint | Purpose | Permission |
 |---|---|---|---|
-| POST | /api/v1/workspaces/{workspaceId}/documents | Upload/new version | document:create / document:update |
+| POST | /api/v1/workspaces/{workspaceId}/documents | Upload/new version | document:upload / document:update |
 | GET | /api/v1/documents/{documentId}/download | Download current | document:download |
 | GET | /api/v1/documents/{documentId}/versions/{versionId}/download | Download exact version | document:download |
 | DELETE | /api/v1/documents/{documentId} | Soft delete + cleanup | document:delete |
@@ -547,7 +547,7 @@ UI states: Queued, Uploading, Accepted, Processing, Failed, Rejected, Duplicate 
 |---|---|
 | File type spoofing | Extension allowlist + detected MIME + magic-byte/structural validation; reject mismatch. |
 | File size abuse | Ingress + Spring multipart + streaming byte counter + workspace quota + concurrency/rate limits. |
-| Unauthorized upload | Authenticate, resolve workspace, require document:create/update before write and recheck before commit. |
+| Unauthorized upload | Authenticate, resolve workspace, require document:upload/update before write and recheck before commit. |
 | Unauthorized download | Resolve resource/version, derive workspace from DB, require document:download before storage read. |
 | Path traversal | Never use client filename/path as storage location; server-generated opaque key; local root confinement and symlink-safe operations. |
 | Malicious files | Quarantine, malware scan if available, parser sandbox/resource limits, no active HTML in app origin. |
@@ -560,7 +560,7 @@ UI states: Queued, Uploading, Accepted, Processing, Failed, Rejected, Duplicate 
 | Sensitive logs | Log requestId, size bucket, media category and outcome only; never content, credentials or presigned URL. |
 
 Authorization:
-- Upload: document:create on workspace; new version: document:update.
+- Upload: document:upload on workspace; new version: document:update.
 - Download: document:download on document/version.
 - Delete: document:delete.
 - Python source read: service identity + jobId + documentVersionId + workspace + short expiry.
@@ -666,7 +666,7 @@ E2E/resilience:
 | Priority | Work | Classification | Exit criteria |
 |---|---|---|---|
 | P0 | One size/type policy across proxy, Spring, Python | REFACTOR | Same behavior in contract tests |
-| P0 | Upload permission document:create/update | REFACTOR | Role matrix + isolation tests |
+| P0 | Upload permission document:upload/update | REFACTOR | Role matrix + isolation tests |
 | P0 | Stop accepting/returning storagePath in DTOs | REMOVE after adapter | No client-controlled reference |
 | P0 | One canonical upload path; retire parallel Python public upload | REFACTOR | FE callers use Spring |
 | P1 | FileStoragePort + Local adapter | CREATE | Adapter contract passes |
@@ -715,7 +715,7 @@ Risks: duplicate upload paths, inconsistent limits, heap pressure, local-volume 
 
 - [ ] Backend-mediated streaming upload approved as initial strategy.
 - [ ] One policy approved and applied at ingress, Spring and Python.
-- [ ] Upload uses document:create/document:update, not read-only membership check.
+- [ ] Upload uses document:upload/document:update, not read-only membership check.
 - [ ] Content validation checks detected media/signature, not extension alone.
 - [ ] FileStoragePort and local adapter approved.
 - [ ] Private S3-compatible bucket/key/encryption/retention policy approved.
