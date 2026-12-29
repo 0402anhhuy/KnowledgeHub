@@ -70,7 +70,7 @@ P0.8 describes Spring as the owner of durable job rows and Python as the polling
 P0.8 records the following current behavior/gaps:
 
 - Persisted statuses: QUEUED, RUNNING, SUCCEEDED, FAILED, DELETED.
-- Document statuses are separate: queued, processing, ready, failed, needs_ocr, deleted.
+- Document lifecycle is separate and limited to ACTIVE, ARCHIVED, DELETED. Processing readiness is a projection from the latest applicable Job for a DocumentVersion.
 - Default max attempts: 3.
 - Worker polling interval: 0.25 seconds.
 - Stale running threshold: 300 seconds by default.
@@ -303,7 +303,7 @@ Job and Document are different aggregates:
 | FAILED | FAILED or NEEDS_REVIEW | Depends on failure class and whether partial output is useful |
 | CANCELLED | UPLOADED / PROCESSING_STOPPED / prior stable state | Document lifecycle policy decides; cancellation does not imply document deletion |
 
-A Job can be COMPLETED while optional features are unavailable only if its declared completion policy permits partial output. The result must carry warnings/quality state; document readiness policy is owned by Spring Document domain and P1.1.
+A Job can be COMPLETED while optional features are unavailable only if its declared completion policy permits partial output. The result must carry warnings/quality state. Job completion is allowed only after Spring validates and registers the NORMALIZED_DOCUMENT and required asset references; Document.status remains ACTIVE and processing projection reports the Job outcome.
 
 ## 5. Job Data Model
 
@@ -780,7 +780,7 @@ A retry endpoint creates a new Job linked by \`replayOfJobId\`; it does not reop
 **Create request**
 
 ~~~http
-POST /api/v1/workspaces/{workspaceId}/documents/{documentId}/processing-jobs
+POST /api/v1/documents/{documentId}/versions/{versionId}/reprocess
 Authorization: Bearer <access-token>
 Idempotency-Key: 6b7c...opaque
 Content-Type: application/json
@@ -878,12 +878,12 @@ These endpoints are internal-only and service-authenticated. Exact URL naming ca
 
 | Method | Proposed endpoint | Purpose |
 |---|---|---|
-| POST | \`/api/internal/v1/jobs/claim\` | Atomically claim one eligible Job |
-| POST | \`/api/internal/v1/jobs/{jobId}/heartbeat\` | Renew lease |
-| POST | \`/api/internal/v1/jobs/{jobId}/progress\` | Update stage/progress |
-| POST | \`/api/internal/v1/jobs/{jobId}/complete\` | Submit result refs and completion summary |
-| POST | \`/api/internal/v1/jobs/{jobId}/fail\` | Submit normalized failure |
-| GET | \`/api/internal/v1/jobs/{jobId}/cancellation\` | Check cancellation intent |
+| POST | \`/api/internal/v1/worker/jobs/claim\` | Atomically claim one eligible Job |
+| POST | \`/api/internal/v1/worker/jobs/{jobId}/heartbeat\` | Renew lease |
+| POST | \`/api/internal/v1/worker/jobs/{jobId}/progress\` | Update stage/progress |
+| POST | \`/api/internal/v1/worker/jobs/{jobId}/complete\` | Submit result refs and completion summary |
+| POST | \`/api/internal/v1/worker/jobs/{jobId}/fail\` | Submit normalized failure |
+| GET | \`/api/internal/v1/worker/jobs/{jobId}/cancellation\` | Check cancellation intent |
 
 All worker writes require jobId, attemptCount and leaseToken; Spring validates the current lease. Internal endpoints are not exposed through the public browser API.
 
@@ -1210,3 +1210,8 @@ Do not add a message broker now. The project already has a Spring-backed queue p
 P1.5 OCR/layout/assets remain stages inside one composite document processing Job for MVP. Split them into separate jobs only when independent scaling, priority or retry ownership becomes necessary.
 
 **P1.6 outcome:** a durable, observable and recoverable document-processing workflow that reuses the current architecture, preserves Spring ownership and avoids introducing infrastructure before there is evidence it is needed.
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
