@@ -348,6 +348,8 @@ P0.9/P1.11 define correlation, structured logs and metrics; current source does 
 
 ## 4. Frontend ↔ Backend ↔ Python Alignment
 
+> The route/API readiness statements below describe the first-pass review. The second-pass contract status is authoritative in §8.2; implementation readiness remains milestone-dependent.
+
 ### 4.1 Target responsibility matrix
 
 | Concern | React | Spring Boot | Python |
@@ -377,7 +379,7 @@ P0.9/P1.11 define correlation, structured logs and metrics; current source does 
 
 - Transfer states are client-local: SELECTED, VALIDATING, READY, UPLOADING, ACCEPTED, FAILED, CANCELLED.
 - Document states are server-owned and distinct from Job states.
-- Job states are server-owned: PENDING, QUEUED, RUNNING, RETRYING, COMPLETED, FAILED, CANCELLED (subject to final contract freeze).
+- Job states are server-owned: PENDING, QUEUED, RUNNING, RETRYING, COMPLETED, FAILED, CANCELLED.
 - 100% byte transfer is not server acceptance; 202 is accepted only after durable object + relational records + Job intent.
 - UI must map 401 refresh, 403 forbidden, 404 not-visible, 409 conflict/idempotency, 413 size, 415 media, 422 rejected file, 429 quota, 5xx availability and correlation ID.
 - Do not infer permissions from role names in React. Return effective capabilities or handle 403; backend rechecks every command.
@@ -385,15 +387,18 @@ P0.9/P1.11 define correlation, structured logs and metrics; current source does 
 
 ### 4.4 Required API artifacts
 
-Before feature implementation:
-1. One versioned OpenAPI document for public Spring API.
-2. One versioned OpenAPI document for internal worker API.
-3. P1.4 JSON Schema artifact and examples pinned by schema version.
-4. Shared error-code catalog.
-5. Shared Job/Document status and stage enums.
-6. Contract tests in Spring, Python and React/MSW derived from those artifacts.
+The documentation artifacts are now committed:
+1. Public Spring OpenAPI 3.1: `docs/openapi/phase-1/public-api.yaml`.
+2. Private worker OpenAPI 3.1: `docs/openapi/phase-1/internal-worker-api.yaml`.
+3. P1.4 NormalizedDocument JSON Schema v1.0.0 and examples.
+4. P1.13 public/internal error and correlation contract.
+5. P1.1/P1.6 Document and Job states plus P1.14 stage/error catalog.
+
+Formal OpenAPI meta-schema lint and Spring/Python/React contract tests remain CI/implementation gates; static checks are summarized in §8.2.
 
 ## 5. Architecture Decisions to Freeze (ADR Register)
+
+> The MVP decisions below are frozen at the documentation level by the M0 second pass. Runtime implementation and any future deviation require tests and a versioned ADR update.
 
 | ADR | Decision | Recommended MVP resolution | Blocks |
 |---|---|---|---|
@@ -508,6 +513,8 @@ flowchart TD
 - Multi-region active-active and advanced disaster recovery.
 
 ## 8. Required Document Revisions Before Implementation
+
+> Historical first-pass remediation backlog. The current disposition of every M0 item is recorded in §8.2; do not treat this table as an open blocker list.
 
 | Priority | Document(s) | Required change | Exit evidence |
 |---|---|---|---|
