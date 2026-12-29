@@ -491,21 +491,21 @@ Illustrative JSON event:
   "level": "INFO",
   "service": "rag-service",
   "event": "document.processing.stage.completed",
-  "request_id": "req_example",
-  "correlation_id": "corr_example",
-  "trace_id": null,
+  "requestId": "a7e0f3b2-7c11-4c9b-8b4c-88c71d80f3b2",
+  "correlationId": "opaque-job-or-batch-correlation",
+  "traceId": null,
   "document_id": "opaque-id",
   "document_version_id": "opaque-version-id",
   "job_id": "opaque-job-id",
-  "attempt": 1,
-  "stage": "normalize",
+  "attemptCount": 1,
+  "stage": "NORMALIZE",
   "duration_ms": 842,
   "outcome": "success",
   "error_code": null
 }
 ~~~
 
-Required fields: UTC timestamp, severity, service, environment, event, request/correlation IDs, duration, outcome and stable error code. Include resource IDs only in access-controlled operational logs.
+Required fields: UTC timestamp, severity, service, environment, event, `requestId`, `jobId` when processing, duration, outcome and stable error code. `correlationId` is optional for batch/multi-Job grouping; `traceId` is optional W3C trace context. `requestId` is per HTTP request. Include resource IDs only in access-controlled operational logs.
 
 Never log authorization headers, cookies, JWTs, API keys, passwords, connection strings, signed URLs, storage keys, document text, OCR output or sensitive filenames by default. Public API errors expose stable error code and correlation ID, not stack trace. Security denials, state transitions and terminal failures need an auditable event path.
 
