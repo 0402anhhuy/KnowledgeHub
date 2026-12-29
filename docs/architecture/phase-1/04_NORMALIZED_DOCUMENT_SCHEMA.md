@@ -19,6 +19,8 @@ Define a canonical, versioned `NormalizedDocument` contract shared by all parser
 
 This is a derived processing artifact tied to one immutable `DocumentVersion`; it is not the canonical business Document entity, a chunk, a vector record, or an upload request.
 
+**Registration envelope (normative):** Spring registers the stored NormalizedDocument artifact as `document_assets.asset_type = NORMALIZED_DOCUMENT`. Its immutable manifest MUST bind `workspaceId`, `documentId`, `documentVersionId`, `jobId`, `schemaVersion`, `pipelineVersion`, `checksumSha256` and opaque `assetId`. Object key/URL and storage credentials are never part of the public NormalizedDocument schema. Python submits the manifest under the current worker lease; Spring verifies and catalogs it before Job COMPLETED. MVP does not introduce a second `processing_results` table; `document_assets` is the relational artifact catalog.
+
 ### 1.1 Scope
 
 In scope:
@@ -1409,3 +1411,8 @@ Adopt **NormalizedDocument v1.0.0** as a versioned, parser-neutral, immutable de
 - Downstream chunks preserve sourceBlockIds and source ranges so citations can resolve to original material.
 
 **P1.4 outcome:** a stable contract boundary between parser adapters and all downstream RAG_HUB phases, without assuming every parser can extract every modality or layout feature.
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
