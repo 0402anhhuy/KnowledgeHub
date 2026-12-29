@@ -12,7 +12,7 @@
 1. PostgreSQL remains the sole source of truth for business metadata, access relationships, document/version lifecycle and durable processing-job state.
 2. Reuse `workspaces`, `workspace_members`, `documents`, `rag_documents`, `rag_document_chunks` and `rag_ingest_jobs`. Do not create duplicate `workspaces`, `workspace_members`, `documents` or `processing_jobs` tables.
 3. Add `document_versions` because the current Document entity has no immutable file-version history.
-4. Add `document_assets` as the relational catalog for immutable derived objects. It can hold a NORMALIZED_DOCUMENT manifest/reference as well as extracted images, tables and previews.
+4. Add `document_assets` as the required relational catalog for immutable derived objects. A NORMALIZED_DOCUMENT is an asset_type in this catalog; MVP does not create a separate processing_results table. Object Storage owns bytes; Spring owns catalog rows and result_asset_id.
 5. Do not add a separate `document_metadata` EAV table. Add bounded `metadata jsonb` to `documents`; promote frequently filtered/sorted attributes to typed columns only when justified.
 6. Do not add a separate `processing_results` table in the MVP. The result of one processing execution is represented by immutable result/manifest asset rows plus result summary/reference fields on the existing `rag_ingest_jobs` row. This avoids a second result catalog with duplicated job/version ownership.
 7. Extend `rag_ingest_jobs` as the canonical ProcessingJob record. Preserve its current string primary key for compatibility; do not replace it with a new UUID table.
@@ -248,7 +248,7 @@ Rules:
 - `current_version_id` may be NULL only during legacy backfill or for a draft that has no accepted binary. New accepted uploads must point to a committed version.
 - `deleted_at` and `archived_at` are independent. Archive is reversible; delete is retention-governed.
 - Do not allow client updates to status, chunk_count, storage_path, checksum or current_version_id.
-- Keep the existing Document status column for compatibility; map it to the canonical Document lifecycle through application code and migrate enum values only after all consumers are updated.
+- Keep the existing Document status column for compatibility; canonical target values are ACTIVE, ARCHIVED, DELETED only. Processing status is a projection from Jobs and must never be persisted as Document.status. Migrate legacy enum values only after all consumers are updated.
 
 #### `rag_documents` — EXISTING / LEGACY PROJECTION
 
@@ -320,7 +320,7 @@ Keep existing `status`, `progress`, `attempts`, `max_attempts`, `error`, `total_
 - FAILED → FAILED
 - DELETED → preserve legacy meaning until classified; do not blindly convert to CANCELLED.
 
-New state machine values are PENDING, QUEUED, RUNNING, RETRYING, COMPLETED, FAILED, CANCELLED. If the current enum constraint/type cannot store these strings, migrate the column safely to varchar before enabling the new writer. Job and Document statuses remain separate.
+Job state machine values are PENDING, QUEUED, RUNNING, RETRYING, COMPLETED, FAILED, CANCELLED. If the current enum constraint/type cannot store these strings, migrate the Job column safely to varchar before enabling the new writer. Document lifecycle remains ACTIVE, ARCHIVED, DELETED.
 
 New-job integrity:
 - FK `workspace_id -> workspaces.id`.
@@ -415,7 +415,7 @@ Normalized output:
 - Store the P1.4 NormalizedDocument JSON as an immutable object.
 - Register it as `asset_type = NORMALIZED_DOCUMENT` with `metadata.schemaVersion`, `normalizedDocumentId`, parser/pipeline versions and source checksum.
 - Store the resulting asset ID in `rag_ingest_jobs.result_asset_id`.
-- This design intentionally avoids a second `processing_results` table in the MVP. If future requirements need multiple independently queryable result revisions per Job, separate retention, or rich relational result querying, revisit a dedicated result table with evidence.
+- This design intentionally avoids a second `processing_results` table in the MVP. Spring validates the worker manifest, verifies object checksum/size/media type and the Workspace/Document/Version/Job tuple, then registers the `document_assets` row and `result_asset_id` in one DB transaction before Job COMPLETED.
 
 ### 5.4 New table — `job_events`
 
@@ -766,7 +766,7 @@ Use EXPLAIN (ANALYZE, BUFFERS) with representative tenant/data volumes before ad
 - [ ] Reconcile P0.4 schema notes with deployed constraints/indexes.
 - [ ] Approve Document/DocumentVersion ownership and current-version policy.
 - [ ] Approve retention and citation behavior.
-- [ ] Confirm `Project` is not silently treated as Workspace; no Project FK is introduced here.
+- [ ] Workspace is the tenant/security boundary. Legacy Project/course IDs remain metadata or compatibility references only; no Project FK or Project=Workspace assumption is introduced until a data-verified mapping ADR exists.
 
 ### P1 — Schema and service implementation
 
@@ -832,3 +832,8 @@ Explicitly **not created**:
 - `processing_results` table in MVP.
 
 No migration has been executed and no runtime behavior is claimed. The next implementation step is schema export + baseline verification, followed by reviewed additive Flyway migrations and migration tests.
+
+
+## Cross-document Contract Alignment
+
+The normative Phase 1 contracts are coordinated across P1.1–P1.10: Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is `PENDING | QUEUED | RUNNING | RETRYING | COMPLETED | FAILED | CANCELLED`; Job DTO uses `jobType`, `attemptCount`, `availableAt` and `replayOfJobId`; the processing type is `document.process`; internal worker routes use `/api/internal/v1/worker/jobs/...`. Initial upload acceptance creates Document + immutable Version + first durable Job; reprocess is a separate version-scoped command. Spring owns relational business state and the Result/Asset catalog, Object Storage owns immutable bytes, and Python is an execution/manifest producer only. Workspace is the tenant boundary; no Project/Workspace equivalence is assumed without a verified mapping. Directional Spring→Python and Python→Spring service credentials are distinct and fail closed outside local development. See P1.12 review for the cross-document rationale.
