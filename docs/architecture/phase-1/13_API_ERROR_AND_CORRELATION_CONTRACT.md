@@ -116,6 +116,20 @@ Do not use requestId, jobId, documentId, userId, filename or workspaceId as metr
 
 Additional stable codes emitted by the processing worker are catalogued in `14_PARSER_STAGE_AND_ERROR_CATALOG.md`. They are Job failure codes, not automatically HTTP responses.
 
+### 4.1 Upload/storage-specific codes
+
+| HTTP | Canonical code | Compatibility aliases / meaning |
+|---:|---|---|
+| 404 | RESOURCE_NOT_FOUND | Legacy `DOCUMENT_NOT_FOUND` maps here |
+| 409 | DUPLICATE_CONTENT | Accessible same-Workspace duplicate when product policy returns a conflict; never reveal cross-Workspace existence |
+| 413 | FILE_TOO_LARGE | Streamed bytes exceed configured limit |
+| 415 | UNSUPPORTED_MEDIA_TYPE | Extension/MIME/signature mismatch or unsupported format |
+| 422 | FILE_REJECTED | Legacy structural rejection; use a more specific parser code when available |
+| 429 | RATE_LIMITED | Legacy `UPLOAD_QUOTA_EXCEEDED` maps here; include Retry-After when temporary |
+| 500 | STORAGE_INTEGRITY_ERROR | Storage adapter reports impossible/integrity state; alert and do not blind-retry |
+| 503 | STORAGE_UNAVAILABLE | Temporary object-store outage; retry same idempotency key after state lookup |
+| 503 | UPLOAD_ACCEPTANCE_UNAVAILABLE | Source may exist but durable Document/Version/Job acceptance is unavailable; query idempotency state before retry |
+
 ## 5. Error details and field validation
 
 Field validation example:
