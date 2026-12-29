@@ -321,7 +321,7 @@ Progress request:
 ~~~json
 {
   "leaseToken": "opaque-fencing-token",
-  "stage": "OCR_LAYOUT",
+  "stage": "OCR",
   "progress": 0.42,
   "messageCode": "PAGE_EXTRACTION_IN_PROGRESS",
   "completedUnits": 12,
