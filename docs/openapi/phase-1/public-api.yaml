@@ -8343,7 +8343,9 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
             }
           }
         ],
@@ -9139,7 +9141,9 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
             }
           },
           {
@@ -9539,7 +9543,9 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
             }
           },
           {
@@ -9930,7 +9936,9 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
             }
           },
           {
@@ -10500,7 +10508,9 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
           },
           "jobType": {
             "type": "string",
@@ -10556,7 +10566,9 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
           },
           "cancelRequested": {
             "type": "boolean"
@@ -10821,7 +10833,10 @@
                   "type": "string"
                 },
                 "jobId": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
                 },
                 "eventType": {
                   "type": "string"
