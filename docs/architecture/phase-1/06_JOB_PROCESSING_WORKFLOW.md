@@ -398,7 +398,7 @@ Illustrative internal payload (not a public browser request):
 }
 ~~~
 
-The worker must resolve source access through a scoped internal capability. Never trust a client-supplied object key/path or expose the internal payload envelope to the frontend.
+The worker must resolve source access through a scoped internal capability. Never trust a client-supplied object key/path or expose the internal payload envelope to the frontend. `correlationId` in this payload is the originating request correlation reference; each worker HTTP callback still carries its own `X-Request-ID` as defined by P1.13.
 
 ## 6. Backend Responsibilities — Spring Boot
 
@@ -818,7 +818,7 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
   "jobType": "document.process",
   "jobVersion": 1,
   "status": "RUNNING",
-  "stage": "ocr_layout_assets",
+  "stage": "OCR",
   "progress": 0.42,
   "stageProgress": {
     "completed": 12,
@@ -920,6 +920,8 @@ All worker writes require jobId, attemptCount and leaseToken; Spring validates t
 No available job returns 204 or a bounded empty response. Claim must not return a job the worker did not atomically reserve.
 
 **Progress request**
+
+Stage values MUST use the canonical catalog in [P1.14 — Parser Stage & Error Catalog](14_PARSER_STAGE_AND_ERROR_CATALOG.md). The sample below shows an OCR stage; legacy combined labels such as `ocr_layout_assets` are accepted only by a compatibility adapter.
 
 ~~~json
 {
