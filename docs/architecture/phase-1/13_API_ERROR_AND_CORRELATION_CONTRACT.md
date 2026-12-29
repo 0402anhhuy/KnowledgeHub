@@ -61,6 +61,24 @@ A successful JSON response keeps the existing envelope:
 
 Paginated responses put `items`, `page`, `size`, `totalElements`, `totalPages` and `hasNext` inside `data`. A 204 response has no body but MUST still emit `X-Request-ID`. Binary streams are not wrapped in JSON; they still emit the header.
 
+### 2.2 Internal worker error response (explicit no-wrapper rule)
+
+The private Spring worker API uses a deliberately smaller machine-to-machine error object and does **not** wrap it in the public `success/error` envelope:
+
+~~~json
+{
+  "code": "STALE_LEASE",
+  "message": "The Job lease is no longer current.",
+  "requestId": "a7e0f3b2-7c11-4c9b-8b4c-88c71d80f3b2"
+}
+~~~
+
+- The response header `X-Request-ID` MUST match `requestId`.
+- The schema is `InternalError` in [internal-worker-api.yaml](../../openapi/phase-1/internal-worker-api.yaml).
+- Internal errors never expose stack traces, object keys, signed capabilities, source contents, worker secrets or SQL.
+- Worker clients branch on stable `code` and HTTP status; they must not parse free-form `message`.
+- This no-wrapper rule applies only to the private worker API. All public Spring JSON errors use §2. 
+
 ## 3. Request ID and trace propagation
 
 ### 3.1 Inbound behavior
