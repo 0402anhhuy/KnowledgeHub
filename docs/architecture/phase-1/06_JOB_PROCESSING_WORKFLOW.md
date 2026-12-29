@@ -314,7 +314,7 @@ Recommended logical fields (additive evolution of existing \`RagIngestJob\`):
 
 | Field | Type | Purpose |
 |---|---|---|
-| id | UUID | Stable Job identity |
+| id | opaque string (current `varchar(64)`) | Stable Job identity; preserve legacy primary key and do not promise UUID |
 | workspaceId | UUID | Authorization, isolation and query scope |
 | resourceType | enum/string | document, workspace, batch |
 | resourceId | UUID | Primary resource |
@@ -326,7 +326,7 @@ Recommended logical fields (additive evolution of existing \`RagIngestJob\`):
 | progress | decimal 0..1/null | Overall estimate; null if not measurable |
 | payloadRef | opaque ref/null | Immutable source/manifest reference |
 | payloadMetadata | JSON | Small validated options only |
-| resultRef | opaque ref/null | Normalized result / manifest reference |
+| resultAssetId | UUID/null | Registered NORMALIZED_DOCUMENT row in `document_assets`; not a raw object key |
 | resultMetadata | JSON | Bounded summary, counts and warnings |
 | errorCode | string/null | Stable normalized code |
 | errorMessage | string/null | Sanitized user-safe message |
@@ -488,7 +488,7 @@ flowchart TD
   M --> N[Report completion with result refs]
 ~~~
 
-Stage names are persisted as stable values (e.g. source_validation, native_extraction, page_assessment, ocr_layout_assets, normalization, chunking, persistence, embedding, indexing, finalizing). Exact stages may evolve by jobVersion; frontend should render a label map and handle unknown stages gracefully.
+Stage names MUST use the P1.14 canonical codes: `WAITING_FOR_WORKER`, `FETCH_SOURCE`, `VALIDATE_SOURCE`, `DETECT_FORMAT`, `PARSE_NATIVE`, optional `OCR`, optional `LAYOUT_ANALYSIS`, optional `EXTRACT_ASSETS`, `NORMALIZE`, `VALIDATE_NORMALIZED`, optional `CHUNK`, optional `EMBED`, optional `INDEX`, and `PUBLISH_RESULT`. Legacy lower-case/combined labels are read-only compatibility aliases; all new writes use canonical codes. Frontend renders a label map and handles unknown future codes gracefully.
 
 ### 7.3 Progress contract
 
@@ -505,19 +505,18 @@ Stage names are persisted as stable values (e.g. source_validation, native_extra
 
 Python reports:
 - jobId, attemptCount, leaseToken.
-- resultRef for immutable NormalizedDocument output.
-- normalizedDocumentId and schemaVersion.
-- assetManifestRef / asset count.
-- processing profile/provider summary (safe, non-secret).
+- `manifestRef` and `manifestChecksumSha256` for the immutable P1.14 Derived Artifact Manifest.
+- safe processing profile/provider summary (non-secret).
 - warning codes and quality summary.
 - stage timings and source checksum.
 
 Spring verifies:
 - lease token is current.
 - DocumentVersion is still valid and not cancelled/deleted.
-- normalized result reference belongs to the same workspace/document/version/job.
-- referenced assets exist and checksums/manifest are valid.
-- required pipeline stages and policy gates passed.
+- manifest and every asset belong to the same Workspace/Document/Version/Job/attempt.
+- referenced objects exist and media type/size/SHA-256 checksums match.
+- normalized schema and required pipeline stages/policy gates passed.
+- registers `document_assets` rows and `result_asset_id` in one transaction before Job COMPLETED.
 
 Only then may Spring mark Job COMPLETED and apply Document readiness policy.
 
@@ -795,7 +794,7 @@ Content-Type: application/json
 }
 ~~~
 
-Client must not submit status, attemptCount, lease, storagePath, object key, checksum override, workerId or resultRef.
+Client must not submit status, attemptCount, lease, storagePath, object key, checksum override, workerId or manifestRef.
 
 **Create response — 202 Accepted**
 
