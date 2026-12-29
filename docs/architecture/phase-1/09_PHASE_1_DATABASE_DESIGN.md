@@ -381,7 +381,7 @@ Deduplication:
 
 **CREATE — REQUIRED FOR P1.5 OUTPUT**
 
-One row represents one immutable derived object produced for a specific version and processing Job. This table is the asset catalog; it is not a place to store binary bytes.
+One row represents one immutable derived object produced for a specific version and processing Job. IDs are UUIDs serialized as opaque strings in normalized JSON and API payloads. This table is the asset catalog; it is not a place to store binary bytes.
 
 | Column | Type | Nullability / constraint | Description |
 |---|---|---|---|
@@ -413,7 +413,7 @@ Constraints:
 
 Normalized output:
 - Store the P1.4 NormalizedDocument JSON as an immutable object.
-- Register it as `asset_type = NORMALIZED_DOCUMENT` with `metadata.schemaVersion`, `normalizedDocumentId`, parser/pipeline versions and source checksum.
+- Register it as `asset_type = NORMALIZED_DOCUMENT` with `metadata.schemaVersion`, `normalizedDocumentId`, `pipelineVersion`, `sourceChecksumSha256` and `manifestChecksumSha256`.
 - Store the resulting asset ID in `rag_ingest_jobs.result_asset_id`.
 - This design intentionally avoids a second `processing_results` table in the MVP. Spring validates the worker manifest, verifies object checksum/size/media type and the Workspace/Document/Version/Job tuple, then registers the `document_assets` row and `result_asset_id` in one DB transaction before Job COMPLETED.
 
