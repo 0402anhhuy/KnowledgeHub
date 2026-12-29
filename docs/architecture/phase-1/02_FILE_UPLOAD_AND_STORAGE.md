@@ -401,6 +401,8 @@ Return 202 only after source object is durable and DocumentVersion + durable pro
 
 ~~~json
 {
+  "success": true,
+  "data": {
   "document": {
     "id": "9f0f1d7e-6a88-4c50-b75b-2cb3f0f5c7d1",
     "title": "Architecture Notes",
@@ -419,6 +421,7 @@ Return 202 only after source object is durable and DocumentVersion + durable pro
     "jobType": "document.process",
     "status": "QUEUED",
     "statusUrl": "/api/v1/jobs/job_opaque_id"
+  },
   },
   "requestId": "c5ecb36e-f7a8-4a8c-9ed3-3d1e4f2c8f11"
 }
@@ -441,7 +444,7 @@ P1.1 endpoints remain canonical for detail, versions, archive/restore and metada
 
 ### 7.4 Error contract
 
-Use P0.9 envelope: {code, message, requestId, details}.
+Use the normative `{ success: false, error: { code, message, details }, requestId }` envelope and matching `X-Request-ID` response header defined in [P1.13](13_API_ERROR_AND_CORRELATION_CONTRACT.md).
 
 | HTTP | Code | Condition | Retry |
 |---:|---|---|---|
