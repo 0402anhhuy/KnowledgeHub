@@ -34,14 +34,14 @@ Approval is conditional: M1 Foundation may begin, but database migration must no
 
 | Dimension | Result | Explanation |
 |---|---|---|
-| Domain boundaries | **Conditionally sound** | Ownership direction is consistent, but Document/Version/Job/result aggregate boundaries need a few explicit decisions. |
-| Data ownership | **Conditionally sound** | PostgreSQL/Object Storage/Python ownership is broadly consistent; result catalog and asset registration need one contract. |
-| Database design | **Needs contract freeze** | Reuse strategy is good; FK/backfill/legacy job and status mapping need implementation-ready detail. |
-| Service communication | **Needs revision** | Competing internal route paths, worker DTO field names and job type names exist. |
-| Document/Job lifecycle | **Needs revision** | P1.7 upload example assigns Job state QUEUED to Document.status, contrary to separate state machines. |
-| Authentication | **Needs revision** | P1.10 calls for distinct service credentials; P1.7 describes one X-API-Key in both directions. |
-| Authorization | **Conditionally sound** | P1.10 matrix is conservative; owner overlay and own-Job access need deterministic policy rules. |
-| Frontend alignment | **Conditionally sound** | UI routes and concepts fit; API DTO/status/error mapping cannot be implemented reliably until contracts are frozen. |
+| Domain boundaries | **Aligned** | Document/Version/Job ownership and Derived Artifact Manifest registration are frozen across Spring, Python and Object Storage. |
+| Data ownership | **Aligned at contract level** | Spring owns relational catalog, Object Storage owns immutable bytes, Python submits a manifest; migration/runtime verification remains in M1. |
+| Database design | **Contract frozen; evidence pending** | Additive schema and preserved Job ID are specified; actual deployed schema/data inventory is an M1.1 prerequisite. |
+| Service communication | **Aligned at contract level** | Public/internal OpenAPI, canonical routes and Job DTOs pass static structural checks; formal CI lint and runtime contract tests remain. |
+| Document/Job lifecycle | **Aligned** | Document lifecycle, Job lifecycle and parser stages are three distinct contracts with explicit legacy mappings. |
+| Authentication | **Policy aligned; runtime gap remains** | Directional credentials and fail-closed requirements are frozen; implementation and negative tests are M1.7/M1.8 gates. |
+| Authorization | **Policy contract frozen** | Owner overlay, Workspace roles, System Admin boundary and own-Job rules are explicit; policy tests remain an M1 gate. |
+| Frontend alignment | **Aligned at contract level** | Public OpenAPI, error envelope, pagination and stage/status vocabulary are now available; React implementation remains M5. |
 | Testing/deployment | **Conditionally sound** | Good plan; proposed tools/storage/migration runner are not installed and are not release evidence. |
 | Implementation feasibility | **Feasible after blockers** | Incremental implementation can preserve current app; avoid a big-bang rewrite. |
 
@@ -90,8 +90,8 @@ The review also uses source findings explicitly recorded in P0/P1 documents, inc
 | Existing Workspace helper checks membership existence, not role | P1.1/P1.10 require action-based policy | Aligned; must be implemented before exposure |
 | Internal API key can fail open when unset | P1.7/P1.10 require fail-closed service auth | Aligned target; credential direction conflict below |
 | JWT access/refresh mechanism exists | P1.10 reuses access JWT | Aligned; refresh rotation/revocation remains outside Phase 1 unless separately approved |
-| Project and Workspace equivalence is unresolved | P1.1/P1.7 still use both legacy course/project fields and Workspace | Not closed; ADR required |
-| Error/correlation/metrics conventions are not uniformly implemented | P1.7/P1.11 define target | Aligned target; no implementation evidence |
+| Project and Workspace equivalence is unresolved | P1.1/P1.7 still use both legacy course/project fields and Workspace | Resolved for MVP: Workspace is tenant; legacy Project/course IDs are metadata/compatibility only pending a verified mapping ADR |
+| Error/correlation/metrics conventions are not uniformly implemented | P1.13 defines requestId, jobId/correlationId and traceId semantics; P1.11 remains implementation plan | Contract aligned; runtime propagation/metrics not yet implemented |
 
 ### 2.3 Phase 0 inherited blockers remain blockers
 
@@ -521,6 +521,8 @@ No runtime implementation should begin until all P0 rows are closed. Parallel wo
 
 ## 8.1 P1.1–P1.10 Contract Remediation Pass — 29/12/2026
 
+> This section is the first-pass remediation record. Its “pending verification” statuses are superseded by the second-pass results in §8.2.
+
 The findings in §3 are the original pre-remediation snapshot; where a finding is addressed below, the revised P1.1–P1.10 documents are normative for the second-pass check.
 
 A focused documentation remediation pass has now been applied to all ten design documents. This is a **document-level correction**, not implementation or runtime verification.
@@ -619,8 +621,6 @@ The Board may grant full **APPROVED / implementation release readiness** only af
 
 ## 10. Conclusion
 
-Phase 1 has a coherent architectural direction and a practical MVP path. The most important design choices—Spring ownership, Python execution, PostgreSQL-backed Jobs, private object storage, immutable versions, normalized artifacts, and frontend isolation—are mutually compatible.
+Phase 1 has a coherent, versioned M0 contract set and a dependency-aware implementation path. Spring owns business state and authorization, Python executes the processing pipeline, PostgreSQL remains the durable Job authority, private Object Storage owns immutable bytes, and React uses only Spring public APIs.
 
-However, the current documents still contain conflicting examples and incomplete contracts at precisely the boundaries where independent services integrate. Resolve the P0 items first, then implement incrementally using the companion \`PHASE_1_IMPLEMENTATION_ROADMAP.md\`.
-
-**Final decision: APPROVED WITH CONDITIONS — M0 contract freeze closed; M1 Foundation may begin.**
+**Final decision: APPROVED WITH CONDITIONS — M0 contract freeze closed; M1 Foundation may begin.** This is not approval to expose untrusted uploads, deploy to production or skip migration/security/test gates.
