@@ -827,11 +827,8 @@ Client must not submit status, attemptCount, lease, storagePath, object key, che
   "status": "RUNNING",
   "stage": "OCR",
   "progress": 0.42,
-  "stageProgress": {
-    "completed": 12,
-    "total": 28,
-    "unit": "pages"
-  },
+  "completedUnits": 12,
+  "totalUnits": 28,
   "attemptCount": 1,
   "maxAttempts": 3,
   "availableAt": null,
