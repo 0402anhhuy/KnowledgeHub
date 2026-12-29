@@ -330,7 +330,9 @@ Completion request:
   "leaseToken": "opaque-fencing-token",
   "documentVersionId": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
   "normalizedDocument": {
-    "objectId": "obj_normalized_123",
+    "assetId": "asset_normalized_123",
+      "pipelineVersion": "1.0.0",
+      "checksumSha256": "sha256:...",
     "schemaVersion": "1.0.0",
     "checksum": "sha256:..."
   },
