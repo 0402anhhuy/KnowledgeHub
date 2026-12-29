@@ -1551,6 +1551,14 @@
               },
               "diagnosticRef": {
                 "type": "string"
+              },
+              "messageCode": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3600
               }
             }
           }
