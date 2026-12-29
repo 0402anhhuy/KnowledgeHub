@@ -740,6 +740,8 @@ For local providers, include CPU/GPU instance cost, utilization, idle time, mode
 
 ## 11. Error Taxonomy and Degradation
 
+P1.14 — [Parser Stage & Error Catalog](14_PARSER_STAGE_AND_ERROR_CATALOG.md) is the normative cross-service vocabulary. The table below describes OCR/layout-specific semantics; when a code differs from P1.14, P1.14 takes precedence and this table is a provider-specific mapping.
+
 | Error code | Category | Retry | Behavior |
 |---|---|---|---|
 | OCR_PROVIDER_UNAVAILABLE | Transient/provider | Yes, bounded | Try allowed fallback or retry stage |
@@ -753,7 +755,7 @@ For local providers, include CPU/GPU instance cost, utilization, idle time, mode
 | ASSET_CHECKSUM_MISMATCH | Integrity | No | Quarantine result and alert |
 | NORMALIZED_SCHEMA_INVALID | Contract | No | Fail result; fix adapter/schema |
 | RESOURCE_LIMIT_EXCEEDED | Safety/limit | No | Stop processing and record normalized error |
-| DOCUMENT_CORRUPT | Input | No | Terminal input failure |
+| FILE_CORRUPT | Input | No | Terminal input failure |
 | EXTERNAL_PROCESSING_NOT_ALLOWED | Policy | No | Do not call external provider |
 
 Degradation states:
@@ -762,7 +764,7 @@ Degradation states:
 - **Needs review:** output exists but one or more critical quality gates fail.
 - **Failed:** no safe/usable normalized result or contract/storage integrity fails.
 
-The exact document/job wire states remain owned by P1.1/P0.8 and must be mapped explicitly; P1.5 does not invent a new document lifecycle enum.
+Document lifecycle is `ACTIVE | ARCHIVED | DELETED`; Job lifecycle is defined in P1.6. OCR/layout quality and stage outcomes never create new Document or Job status values.
 
 ## 12. Implementation Roadmap
 
