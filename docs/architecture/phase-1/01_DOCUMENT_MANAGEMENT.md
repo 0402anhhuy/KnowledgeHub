@@ -436,7 +436,8 @@ Response:
     "filename": "architecture-notes.pdf",
     "fileType": "pdf",
     "sizeBytes": 482910,
-    "status": "PROCESSED",
+    "status": "ACTIVE",
+    "processingStatus": "COMPLETED",
     "currentVersionNumber": 2,
     "createdAt": "2026-12-29T03:00:00Z",
     "updatedAt": "2026-12-29T03:30:00Z"
