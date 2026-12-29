@@ -2,7 +2,7 @@
 
 > **Status:** Proposed execution plan — implementation has not started by creating this document.
 > **Branch:** \`feature/phase-1-document-management\`
- > **Architecture gate:** P1.12 decision is APPROVED WITH CONDITIONS for M0 contract freeze. M1 Foundation may begin subject to M1.1 schema/data inventory, formal OpenAPI CI lint and security/storage implementation gates.
+> **Architecture gate:** P1.12 decision is APPROVED WITH CONDITIONS for M0 contract freeze. M1 Foundation may begin subject to M1.1 schema/data inventory, formal OpenAPI CI lint and security/storage implementation gates.
 > **Planning principle:** Incremental migration, preserve current application behavior, and deliver one vertical slice at a time. No big-bang rewrite.
 
 ## 1. Roadmap Overview
