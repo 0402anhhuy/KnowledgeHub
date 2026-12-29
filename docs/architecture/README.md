@@ -55,3 +55,12 @@
 4. Implement durable shared source references, atomic job claims, leases and idempotency.
 5. Add contract, cross-workspace isolation, concurrency, storage cross-container and recovery tests.
 6. Update [the Phase 0 review](11_PHASE_0_ARCHITECTURE_REVIEW.md) with evidence before declaring Phase 0 or Phase 1 foundation ready.
+
+
+## Phase 1 — Document Intelligence & Parsing Foundation
+
+| Task | Document | Scope | Status |
+|---|---|---|---|
+| P1.1 | [Document Management Architecture](phase-1/01_DOCUMENT_MANAGEMENT.md) | Document domain, versions, storage, lifecycle, permissions, public API and React library | **Design proposal** — source-informed; implementation not started |
+
+Phase 1 documents extend the Phase 0 baseline. They must continue to distinguish verified current behavior from target architecture. Do not treat proposed tables/endpoints/states as implemented until code, migrations and tests provide evidence.
