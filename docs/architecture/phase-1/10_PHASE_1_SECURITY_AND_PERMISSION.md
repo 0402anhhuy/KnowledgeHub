@@ -262,7 +262,7 @@ All Phase 1 public APIs are Spring Boot routes protected by user access JWT, fol
 | Download exact version | `GET /api/v1/documents/{documentId}/versions/{versionId}/download` | DOWNLOAD | Verify version belongs to Document |
 | List assets | P1.7 asset listing route | READ | Parent Document + Version + Workspace tuple |
 | Preview asset | P1.7 preview route | READ | Asset type allowlist; safe content disposition |
-| Create/reprocess Job | `POST /api/v1/workspaces/{workspaceId}/documents/{documentId}/processing-jobs` | PROCESS | Exact version, active membership, idempotency |
+| Create/reprocess Job | `POST /api/v1/documents/{documentId}/versions/{versionId}/reprocess` | PROCESS | Exact version, active membership, idempotency |
 | Read Job | `GET /api/v1/jobs/{jobId}` | READ / job:read | Derive Workspace from persisted Job |
 | Cancel Job | `POST /api/v1/jobs/{jobId}/cancel` | PROCESS / job:cancel | Role or own-Job rule; valid Job state |
 | Retry Job | `POST /api/v1/jobs/{jobId}/retry` | PROCESS | New linked Job; idempotency; prior Job remains immutable |
@@ -303,15 +303,15 @@ Never include object keys, local paths, service credentials, parser stack traces
 ### 5.4 Internal worker APIs
 
 Target internal routes (from P1.6/P1.7):
-- `POST /api/internal/v1/jobs/claim`
-- `POST /api/internal/v1/jobs/{jobId}/heartbeat`
-- `POST /api/internal/v1/jobs/{jobId}/progress`
-- `POST /api/internal/v1/jobs/{jobId}/complete`
-- `POST /api/internal/v1/jobs/{jobId}/fail`
-- `GET /api/internal/v1/jobs/{jobId}/cancellation`
+- `POST /api/internal/v1/worker/jobs/claim`
+- `POST /api/internal/v1/worker/jobs/{jobId}/heartbeat`
+- `POST /api/internal/v1/worker/jobs/{jobId}/progress`
+- `POST /api/internal/v1/worker/jobs/{jobId}/complete`
+- `POST /api/internal/v1/worker/jobs/{jobId}/fail`
+- `GET /api/internal/v1/worker/jobs/{jobId}/cancellation`
 
 Every route must:
-- Require service authentication; never rely on `permitAll` alone.
+- Require the dedicated Python→Spring worker credential (`X-Worker-Service-Key`), distinct from Spring→Python credential; never rely on `permitAll` alone.
 - Verify the worker is permitted to operate on that Job type.
 - Verify the current lease token/fencing identity for heartbeat/progress/complete/fail.
 - Validate Job → Document → Version → Workspace consistency.
