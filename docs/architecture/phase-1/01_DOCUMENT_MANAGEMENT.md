@@ -244,7 +244,7 @@ Keep storage_path only as a legacy migration field. Do not return it in public D
 
 A version's binary and checksum are immutable. Replacing bytes creates a new row.
 
-#### document_assets — proposed, conditional
+#### document_assets — required relational asset catalog
 
 | Column | Type / rule |
 |---|---|
@@ -257,7 +257,7 @@ A version's binary and checksum are immutable. Replacing bytes creates a new row
 | metadata | jsonb, e.g. page index, dimensions, table coordinates |
 | created_at | timestamptz |
 
-Create only after P1.2 freezes normalized output and asset lifecycle. Derived assets are reproducible and must never replace original binary.
+Create in the additive database migration. It catalogs immutable NORMALIZED_DOCUMENT artifacts and extracted assets; binary bytes remain in private Object Storage. Python supplies a manifest; Spring verifies and registers rows before Job completion.
 
 #### document_metadata — do not create initially
 
@@ -403,7 +403,7 @@ Validation:
     "workspaceId": "cc7cda21-13a4-4a0e-9f40-2a72b8d6f301",
     "title": "Architecture Notes",
     "filename": "architecture-notes.pdf",
-    "status": "PENDING",
+    "status": "ACTIVE",
     "currentVersion": {
       "id": "bd7c6d2e-b66e-4a20-a8c5-5a41b52c84b1",
       "versionNumber": 1,
@@ -424,7 +424,7 @@ Upload returns once the original is stored and a durable job exists; it does not
 
 ### 6.5 List
 
-GET /api/v1/workspaces/{workspaceId}/documents?page=0&size=20&sort=updatedAt,desc&status=PROCESSED&fileType=pdf&q=architecture
+GET /api/v1/workspaces/{workspaceId}/documents?page=0&size=20&sort=updatedAt,desc&status=ACTIVE&processingStatus=COMPLETED&fileType=pdf&q=architecture
 
 Response:
 
@@ -743,10 +743,10 @@ This is a target policy, not current implementation. Confirm MEMBER semantics be
 
 | ID | Question | Proposed default |
 |---|---|---|
-| OQ-01 | Does every Academy Project map to a Workspace? Existing Project schema lacks workspace FK. | Document belongs to Workspace; Project mapping is a separate decision. |
+| OQ-01 | Does every Academy Project map to a Workspace? | Resolved for Phase 1: Workspace is the security tenant; legacy Project/course IDs remain metadata/compatibility references. No automatic mapping or authorization equivalence. A future mapping requires data evidence and ADR. |
 | OQ-02 | What can MEMBER do? | Read-only initially unless product approves upload/chat. |
 | OQ-03 | Who creates/reserves RagIngestJob today? | Backend creates/owns job; Python claims/executes via authenticated API, pending source contract reconciliation. |
-| OQ-04 | Create document_assets in P1.1 or P1.2? | Define concept now; create table after parser output contract. |
+| OQ-04 | Create document_assets in P1.1 or P1.2? | Resolved: create the relational catalog in Phase 1 migration; P1.4/P1.5 define the artifact and asset manifest contract. |
 | OQ-05 | Local FS, shared volume or MinIO for integration? | Local adapter for unit/dev; shared object storage for multi-container tests; private S3-compatible for production. |
 | OQ-06 | Max file size, quota and retention duration? | Configurable policy; product/ops must approve values. |
 | OQ-07 | Does archive cancel active processing? | Request cancellation, retain job history. |
