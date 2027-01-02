@@ -1,8 +1,12 @@
 package com.knowledgehub.config;
 
+import com.knowledgehub.security.ApiKeyAuthFilter;
 import com.knowledgehub.security.JwtAuthenticationFilter;
 import com.knowledgehub.security.McpTokenAuthenticationFilter;
 import com.knowledgehub.security.RagServiceApiKeyFilter;
+import com.knowledgehub.security.V1ApiKeyCodec;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.knowledgehub.repository.UserRepository;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,7 +28,11 @@ public class SecurityConfig {
             HttpSecurity http,
             JwtAuthenticationFilter jwtAuthenticationFilter,
             McpTokenAuthenticationFilter mcpTokenAuthenticationFilter,
-            RagServiceApiKeyFilter ragServiceApiKeyFilter) throws Exception {
+            RagServiceApiKeyFilter ragServiceApiKeyFilter,
+            V1ApiKeyCodec v1ApiKeyCodec,
+            UserRepository userRepository,
+            ObjectMapper objectMapper,
+            com.knowledgehub.common.RequestIdFilter requestIdFilter) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
@@ -54,10 +62,17 @@ public class SecurityConfig {
                                 "/api/rag/ingest/**")
                         .permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // API quản lý AI provider (/api/v1): mọi user đã đăng nhập đều dùng được
+                        // (xác thực bằng cặp X-User-Id + X-API-Key, ApiKeyAuthFilter set ROLE từ DB).
+                        .requestMatchers("/api/v1/providers/**", "/api/v1/chat").hasAnyRole("USER", "ADMIN")
                         .anyRequest().authenticated())
+                .addFilterBefore(
+                        new ApiKeyAuthFilter(v1ApiKeyCodec, userRepository, objectMapper),
+                        UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(ragServiceApiKeyFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(mcpTokenAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(requestIdFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
